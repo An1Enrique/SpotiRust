@@ -1,0 +1,196 @@
+@import "tailwindcss";
+
+:root {
+  --accent: #1DB954;
+  --accent-hover: #1ed760;
+  --accent-contrast: #000000;
+  --accent-rgb: 29, 185, 84;
+
+  --bg-base: #000000;
+  --bg-panel: #121212;
+  --bg-card: #181818;
+  --bg-elevated: #242424;
+  --bg-hover: rgba(255, 255, 255, 0.08);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+
+  --panel-alpha: 1;
+  --bg-opacity: 0.35;
+  --bg-blur: 14px;
+  --playlist-header-rgb: 29, 185, 84;
+}
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+}
+
+input, textarea {
+  user-select: text;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-base);
+  color: #ffffff;
+  font-family: "Segoe UI", "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+/* Custom background image/GIF layer */
+#custom-bg-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+body.has-custom-bg #custom-bg-layer {
+  opacity: var(--bg-opacity);
+}
+
+body.has-custom-bg .theme-panel {
+  background-color: color-mix(in srgb, var(--bg-panel) 74%, transparent) !important;
+  backdrop-filter: blur(var(--bg-blur));
+  -webkit-backdrop-filter: blur(var(--bg-blur));
+}
+
+body.has-custom-bg .theme-bar {
+  background-color: color-mix(in srgb, var(--bg-base) 82%, transparent) !important;
+  backdrop-filter: blur(var(--bg-blur));
+  -webkit-backdrop-filter: blur(var(--bg-blur));
+}
+
+.theme-panel {
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+}
+
+.theme-card {
+  background-color: var(--bg-card);
+  transition: background-color 0.18s ease, transform 0.18s ease;
+}
+
+.theme-card:hover {
+  background-color: var(--bg-elevated);
+}
+
+.theme-bar {
+  background-color: var(--bg-base);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.accent-bg {
+  background-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.accent-bg:hover {
+  background-color: var(--accent-hover);
+}
+
+.accent-text {
+  color: var(--accent);
+}
+
+.accent-border {
+  border-color: var(--accent);
+}
+
+/* Playlist dynamic gradient header */
+.playlist-hero {
+  background: linear-gradient(
+    180deg,
+    rgba(var(--playlist-header-rgb), 0.52) 0%,
+    rgba(var(--playlist-header-rgb), 0.18) 65%,
+    transparent 100%
+  );
+}
+
+/* Custom thin dark scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.34);
+}
+
+/* Interactive progress & volume sliders */
+.spot-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.22);
+  outline: none;
+  cursor: pointer;
+  transition: height 0.12s ease;
+}
+
+.spot-slider:hover {
+  height: 6px;
+}
+
+.spot-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #ffffff;
+  opacity: 0;
+  transition: opacity 0.12s ease, transform 0.12s ease;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.spot-slider:hover::-webkit-slider-thumb,
+.spot-slider:active::-webkit-slider-thumb {
+  opacity: 1;
+  transform: scale(1.1);
+}
+
+/* Equalizer bars for currently playing row */
+@keyframes eq-bounce {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+
+.eq-bar {
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background-color: var(--accent);
+  transform-origin: bottom;
+  animation: eq-bounce 0.8s ease-in-out infinite;
+}
+
+.eq-bar:nth-child(2) {
+  animation-delay: 0.22s;
+}
+
+.eq-bar:nth-child(3) {
+  animation-delay: 0.44s;
+}
+
+.paused .eq-bar {
+  animation-play-state: paused;
+  transform: scaleY(0.4);
+}

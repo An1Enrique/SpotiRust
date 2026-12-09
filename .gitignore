@@ -1,0 +1,13 @@
+# Node & Tailwind
+node_modules/
+
+# Rust & Tauri build outputs
+src-tauri/target/
+src-tauri/gen/
+
+# Portable executables, archives & local user data
+*.exe
+*.zip
+config.json
+library.json
+*.json.tmp

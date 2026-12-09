@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpotiRust</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body class="h-screen w-screen flex flex-col overflow-hidden text-white relative">
+  <!-- Custom Background Layer -->
+  <div id="custom-bg-layer" aria-hidden="true"></div>
+
+  <!-- Hidden Audio Stream Element -->
+  <audio id="audio-player" preload="auto"></audio>
+
+  <!-- Main 3-Zone App Shell (Top: Sidebar + Center + Queue; Bottom: Fixed Playback Bar) -->
+  <div class="relative z-10 flex-1 flex gap-2 p-2 pb-0 min-h-0">
+    <!-- LEFT SIDEBAR -->
+    <aside class="w-64 shrink-0 flex flex-col gap-2 min-h-0">
+      <!-- Navigation Card -->
+      <div class="theme-panel rounded-xl p-3 flex flex-col gap-1">
+        <div class="flex items-center gap-2.5 px-2 pb-2 mb-1 border-b border-white/10">
+          <div class="w-8 h-8 rounded-full accent-bg flex items-center justify-center shadow-md shrink-0">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm4.58 14.42a.62.62 0 0 1-.86.21c-2.36-1.44-5.33-1.77-8.83-.97a.62.62 0 1 1-.28-1.21c3.83-.87 7.12-.5 9.76 1.11a.62.62 0 0 1 .21.86Zm1.22-2.72a.78.78 0 0 1-1.07.26c-2.7-1.66-6.82-2.14-10.02-1.17a.78.78 0 1 1-.45-1.49c3.65-1.11 8.19-.57 11.28 1.33a.78.78 0 0 1 .26 1.07Zm.11-2.83c-3.24-1.92-8.58-2.1-11.67-1.16a.93.93 0 1 1-.54-1.78c3.55-1.08 9.45-.87 13.17 1.34a.93.93 0 0 1-.96 1.6Z"/>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="font-bold text-base tracking-tight leading-tight">SpotiRust</div>
+            <div class="text-[11px] text-zinc-400 leading-tight">Streaming Portable</div>
+          </div>
+        </div>
+
+        <button id="nav-home" data-nav="home" class="nav-btn flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold text-zinc-300 hover:text-white hover:bg-white/10 transition cursor-pointer">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12.5 3.247a1 1 0 0 0-1 0L4 7.577V20h4.5v-6a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v6H20V7.577l-7.5-4.33Z"/>
+          </svg>
+          <span>Inicio</span>
+        </button>
+
+        <button id="nav-search" data-nav="search" class="nav-btn flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold text-zinc-300 hover:text-white hover:bg-white/10 transition cursor-pointer">
+          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="11" cy="11" r="7"/>
+            <path d="m20 20-3.5-3.5" stroke-linecap="round"/>
+          </svg>
+          <span>Buscar</span>
+        </button>
+      </div>
+
+      <!-- Tu Biblioteca Card -->
+      <div class="theme-panel rounded-xl flex-1 flex flex-col min-h-0 overflow-hidden">
+        <div class="px-4 pt-3.5 pb-2.5 space-y-2.5">
+          <div class="flex items-center gap-2 text-zinc-300 font-semibold text-sm">
+            <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M3 22a1 1 0 0 1-1-1V3a1 1 0 0 1 2 0v18a1 1 0 0 1-1 1ZM15.5 2.134A1 1 0 0 0 14 3v18a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V6.464a1 1 0 0 0-.5-.866l-6-3.464ZM9 2a1 1 0 0 0-1 1v18a1 1 0 1 0 2 0V3a1 1 0 0 0-1-1Z"/>
+            </svg>
+            <span>Tu Biblioteca</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-new-playlist" title="Crear Playlist" class="flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition cursor-pointer">
+              <span>+ Crear</span>
+            </button>
+            <button id="btn-import-spotify" title="Importar playlist desde Spotify" class="flex-1 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#1DB954]/15 hover:bg-[#1DB954]/25 border border-[#1DB954]/30 text-xs font-semibold text-[#1DB954] transition cursor-pointer">
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm4.58 14.42a.62.62 0 0 1-.86.21c-2.36-1.44-5.33-1.77-8.83-.97a.62.62 0 1 1-.28-1.21c3.83-.87 7.12-.5 9.76 1.11a.62.62 0 0 1 .21.86Zm1.22-2.72a.78.78 0 0 1-1.07.26c-2.7-1.66-6.82-2.14-10.02-1.17a.78.78 0 1 1-.45-1.49c3.65-1.11 8.19-.57 11.28 1.33a.78.78 0 0 1 .26 1.07Zm.11-2.83c-3.24-1.92-8.58-2.1-11.67-1.16a.93.93 0 1 1-.54-1.78c3.55-1.08 9.45-.87 13.17 1.34a.93.93 0 0 1-.96 1.6Z"/>
+              </svg>
+              <span>Importar</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Playlist List -->
+        <div id="sidebar-playlists" class="flex-1 overflow-y-auto px-2 pb-2 space-y-1">
+          <!-- Dynamically populated -->
+        </div>
+
+        <!-- Quick Access to Theme Customizer -->
+        <div class="p-2 border-t border-white/10">
+          <button id="nav-customize" data-nav="customize" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold text-zinc-300 hover:text-white hover:bg-white/10 transition cursor-pointer">
+            <svg class="w-5 h-5 shrink-0 accent-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/>
+              <circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/>
+              <circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>
+              <circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/>
+              <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2Z"/>
+            </svg>
+            <span>Personalizar Tema</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- CENTER DYNAMIC PANEL -->
+    <main id="center-panel" class="theme-panel rounded-xl flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative">
+      <!-- Top Bar -->
+      <header class="h-14 shrink-0 px-5 flex items-center justify-between gap-4 border-b border-white/5 bg-black/20">
+        <div class="flex items-center gap-3 flex-1 min-w-0">
+          <span id="view-title-badge" class="text-sm font-semibold text-zinc-300 truncate">Inicio</span>
+          <div id="topbar-search-wrap" class="hidden flex-1 max-w-lg relative">
+            <svg class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <circle cx="11" cy="11" r="7"/>
+              <path d="m20 20-3.5-3.5" stroke-linecap="round"/>
+            </svg>
+            <input
+              id="search-input"
+              type="text"
+              placeholder="¿Qué quieres escuchar? (artista, canción, álbum...)"
+              class="w-full bg-white/10 hover:bg-white/15 focus:bg-white/15 text-sm text-white placeholder-zinc-400 rounded-full pl-10 pr-9 py-2 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-[var(--accent)] transition"
+            />
+            <button id="search-clear-btn" title="Limpiar búsqueda" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M18 6 6 18M6 6l12 12" stroke-linecap="round"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="topbar-customize-btn" title="Personalizar Tema" class="p-2 rounded-full bg-white/10 hover:bg-white/20 text-zinc-200 hover:text-white transition cursor-pointer">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Scrollable View Content -->
+      <div id="view-container" class="flex-1 overflow-y-auto">
+        <!-- HOME VIEW -->
+        <section id="view-home" class="p-6 space-y-8">
+          <div>
+            <h1 id="home-greeting" class="text-3xl font-bold tracking-tight mb-5">Buenas tardes</h1>
+            <div id="home-playlists-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <!-- Quick access playlist cards -->
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <h2 class="text-xl font-bold tracking-tight">Últimas canciones escuchadas</h2>
+              <button id="home-go-search" class="text-xs font-semibold text-zinc-400 hover:text-white transition cursor-pointer">Explorar música →</button>
+            </div>
+            <div id="home-history-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4">
+              <!-- Recently played track cards -->
+            </div>
+          </div>
+        </section>
+
+        <!-- SEARCH VIEW -->
+        <section id="view-search" class="hidden p-6 space-y-5">
+          <div class="flex items-center justify-between">
+            <h2 id="search-status-title" class="text-xl font-bold tracking-tight">Buscar música en streaming</h2>
+            <span id="search-count-badge" class="text-xs text-zinc-400"></span>
+          </div>
+          <div id="search-results-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4">
+            <!-- Instant search cards -->
+          </div>
+        </section>
+
+        <!-- PLAYLIST VIEW -->
+        <section id="view-playlist" class="hidden min-h-full flex flex-col">
+          <div id="playlist-hero" class="playlist-hero p-6 pb-5 flex flex-col sm:flex-row items-start sm:items-end gap-6">
+            <div id="playlist-cover-box" class="w-44 h-44 rounded-lg shadow-2xl overflow-hidden bg-zinc-800 shrink-0 flex items-center justify-center">
+              <!-- Mosaic or placeholder -->
+            </div>
+            <div class="min-w-0 flex-1 space-y-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-white/80">Playlist local</span>
+              <h1 id="playlist-title-heading" class="text-3xl sm:text-5xl font-extrabold tracking-tight truncate">Mi Playlist</h1>
+              <p id="playlist-meta-text" class="text-sm text-zinc-300">0 canciones</p>
+            </div>
+          </div>
+
+          <div class="px-6 py-4 flex flex-wrap items-center gap-3">
+            <button id="playlist-play-btn" title="Reproducir Playlist" class="w-13 h-13 rounded-full accent-bg flex items-center justify-center shadow-lg hover:scale-105 transition cursor-pointer">
+              <svg class="w-6 h-6 ml-0.5" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M8 5.14v14l11-7-11-7Z"/>
+              </svg>
+            </button>
+            <button id="playlist-shuffle-btn" title="Reproducir en aleatorio" class="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-sm font-semibold flex items-center gap-2 transition cursor-pointer">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>Aleatorio</span>
+            </button>
+            <button id="playlist-rename-btn" class="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-sm font-semibold transition cursor-pointer">
+              Renombrar
+            </button>
+            <button id="playlist-delete-btn" class="px-4 py-2 rounded-full bg-red-500/15 hover:bg-red-500/30 text-red-300 text-sm font-semibold transition cursor-pointer ml-auto">
+              Eliminar Playlist
+            </button>
+          </div>
+
+          <div class="px-6 pb-8 flex-1">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-white/10 text-xs uppercase tracking-wider text-zinc-400">
+                  <th class="py-2.5 pl-3 pr-2 w-10">#</th>
+                  <th class="py-2.5 px-2 w-14">Portada</th>
+                  <th class="py-2.5 px-2">Título</th>
+                  <th class="py-2.5 px-2 hidden md:table-cell">Artista</th>
+                  <th class="py-2.5 px-2 w-20 text-right">Duración</th>
+                  <th class="py-2.5 pl-2 pr-3 w-12 text-right"></th>
+                </tr>
+              </thead>
+              <tbody id="playlist-tracks-tbody" class="divide-y divide-white/5 text-sm">
+                <!-- Track rows -->
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- CUSTOMIZE THEME VIEW -->
+        <section id="view-customize" class="hidden p-6 max-w-4xl space-y-8">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight">Personalización en Vivo</h1>
+            <p class="text-sm text-zinc-400 mt-1">Todos los cambios se previsualizan al instante y se guardan de forma portable en <code class="text-zinc-200">config.json</code>.</p>
+          </div>
+
+          <!-- Presets + Free Color Picker -->
+          <div class="theme-card rounded-xl p-5 space-y-4 border border-white/10">
+            <h2 class="text-base font-bold">Presets de Tema</h2>
+            <div id="theme-presets-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+              <!-- Populated by JS -->
+            </div>
+
+            <div class="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <div class="text-sm font-semibold">Color de acento libre</div>
+                <div class="text-xs text-zinc-400">Personaliza botones, barra de progreso e indicadores activos</div>
+              </div>
+              <div class="flex items-center gap-3">
+                <span id="accent-hex-label" class="font-mono text-xs px-2.5 py-1 rounded bg-black/40 border border-white/10">#1DB954</span>
+                <input id="accent-color-picker" type="color" value="#1DB954" class="w-11 h-9 rounded cursor-pointer bg-transparent border-0" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Custom Background Image/GIF -->
+          <div class="theme-card rounded-xl p-5 space-y-5 border border-white/10">
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 class="text-base font-bold">Fondo Personalizado (Imagen / GIF)</h2>
+                <p class="text-xs text-zinc-400 mt-0.5">Pega una URL o elige una imagen/GIF local desde tu equipo</p>
+              </div>
+              <button id="bg-clear-btn" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold transition cursor-pointer">
+                Quitar fondo
+              </button>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2.5">
+              <input
+                id="bg-image-input"
+                type="text"
+                placeholder="https://... o C:\ruta\a\tu-fondo.gif"
+                class="flex-1 bg-black/40 border border-white/15 rounded-lg px-3.5 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-[var(--accent)]"
+              />
+              <button id="bg-pick-file-btn" class="px-4 py-2 rounded-lg accent-bg text-sm font-semibold shrink-0 transition cursor-pointer">
+                Elegir archivo...
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-1">
+              <div class="space-y-2">
+                <div class="flex items-center justify-between text-sm">
+                  <span class="font-medium">Opacidad del fondo</span>
+                  <span id="bg-opacity-label" class="font-mono text-xs text-zinc-300">35%</span>
+                </div>
+                <input id="bg-opacity-slider" type="range" min="0" max="100" value="35" class="w-full accent-[var(--accent)] cursor-pointer" />
+              </div>
+
+              <div class="space-y-2">
+                <div class="flex items-center justify-between text-sm">
+                  <span class="font-medium">Desenfoque (backdrop-blur)</span>
+                  <span id="bg-blur-label" class="font-mono text-xs text-zinc-300">14px</span>
+                </div>
+                <input id="bg-blur-slider" type="range" min="0" max="40" value="14" class="w-full accent-[var(--accent)] cursor-pointer" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Portability Paths -->
+          <div class="theme-card rounded-xl p-5 space-y-2 border border-white/10">
+            <h2 class="text-sm font-bold text-zinc-200">Portabilidad Activa</h2>
+            <div id="portable-paths-info" class="text-xs text-zinc-400 font-mono space-y-1 break-all">
+              Cargando rutas...
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- LATERAL PLAYBACK QUEUE DRAWER -->
+    <aside id="queue-drawer" class="hidden theme-panel rounded-xl w-80 shrink-0 flex flex-col min-h-0 overflow-hidden">
+      <div class="px-4 py-3.5 border-b border-white/10 flex items-center justify-between">
+        <h2 class="font-bold text-sm">Cola de reproducción</h2>
+        <div class="flex items-center gap-2">
+          <button id="queue-clear-btn" class="text-xs text-zinc-400 hover:text-white transition cursor-pointer">Limpiar</button>
+          <button id="queue-close-btn" title="Cerrar cola" class="p-1 rounded-full hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 6 6 18M6 6l12 12" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-3 space-y-4">
+        <div>
+          <div class="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2 px-1">Reproduciendo ahora</div>
+          <div id="queue-now-playing" class="text-xs text-zinc-500 px-1">Ninguna canción activa</div>
+        </div>
+
+        <div>
+          <div class="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2 px-1">Siguientes</div>
+          <div id="queue-upcoming-list" class="space-y-1">
+            <!-- Upcoming tracks -->
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- FIXED BOTTOM PLAYBACK BAR -->
+  <footer class="relative z-10 theme-bar h-[88px] shrink-0 px-4 flex items-center justify-between gap-4">
+    <!-- Left: Current Track Info -->
+    <div class="flex items-center gap-3 w-[30%] min-w-0">
+      <div id="player-cover-wrap" class="w-14 h-14 rounded-md bg-zinc-800 overflow-hidden shrink-0 flex items-center justify-center shadow">
+        <img id="player-cover" src="" alt="" class="hidden w-full h-full object-cover" />
+        <svg id="player-cover-placeholder" class="w-6 h-6 text-zinc-500" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6Z"/>
+        </svg>
+      </div>
+      <div class="min-w-0 flex-1">
+        <div id="player-title" class="text-sm font-semibold text-white truncate">Sin reproducción</div>
+        <div id="player-artist" class="text-xs text-zinc-400 truncate">Busca o elige una canción</div>
+      </div>
+      <button id="player-add-playlist-btn" title="Añadir a playlist" class="hidden p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M12 5v14M5 12h14" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Center: Playback Controls + Seek Bar -->
+    <div class="flex flex-col items-center gap-1.5 w-[40%] max-w-xl">
+      <div class="flex items-center gap-4">
+        <button id="btn-shuffle" title="Aleatorio" class="p-1.5 rounded-full text-zinc-400 hover:text-white transition cursor-pointer">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+
+        <button id="btn-prev" title="Anterior" class="p-1.5 rounded-full text-zinc-300 hover:text-white transition cursor-pointer">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/>
+          </svg>
+        </button>
+
+        <button id="btn-play-pause" title="Reproducir / Pausar (Espacio)" class="w-9 h-9 rounded-full bg-white text-black hover:scale-105 flex items-center justify-center transition shadow cursor-pointer">
+          <svg id="icon-play" class="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8 5.14v14l11-7-11-7Z"/>
+          </svg>
+          <svg id="icon-pause" class="hidden w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M6 4h4v16H6zm8 0h4v16h-4z"/>
+          </svg>
+          <svg id="icon-loading" class="hidden w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <circle cx="12" cy="12" r="9" class="opacity-25"/>
+            <path d="M21 12a9 9 0 0 0-9-9" stroke-linecap="round"/>
+          </svg>
+        </button>
+
+        <button id="btn-next" title="Siguiente" class="p-1.5 rounded-full text-zinc-300 hover:text-white transition cursor-pointer">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+            <path d="m6 18 8.5-6L6 6v12zM16 6v12h2V6h-2z"/>
+          </svg>
+        </button>
+
+        <button id="btn-repeat" title="Repetir (Desactivado)" class="relative p-1.5 rounded-full text-zinc-400 hover:text-white transition cursor-pointer">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="m17 2 4 4-4 4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M3 11v-1a4 4 0 0 1 4-4h14" stroke-linecap="round"/>
+            <path d="m7 22-4-4 4-4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M21 13v1a4 4 0 0 1-4 4H3" stroke-linecap="round"/>
+          </svg>
+          <span id="repeat-one-badge" class="hidden absolute -top-0.5 -right-0.5 text-[9px] font-bold px-1 rounded-full accent-bg">1</span>
+        </button>
+      </div>
+
+      <div class="w-full flex items-center gap-2.5">
+        <span id="time-current" class="text-[11px] font-mono text-zinc-400 w-10 text-right">00:00</span>
+        <input id="seek-slider" type="range" min="0" max="100" value="0" step="0.1" class="spot-slider flex-1" />
+        <span id="time-total" class="text-[11px] font-mono text-zinc-400 w-10">00:00</span>
+      </div>
+    </div>
+
+    <!-- Right: Queue + Volume -->
+    <div class="flex items-center justify-end gap-3 w-[30%]">
+      <button id="btn-toggle-queue" title="Cola de reproducción" class="p-2 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M3 6h18M3 12h12M3 18h8" stroke-linecap="round"/>
+          <path d="m17 15 5 3-5 3v-6Z" fill="currentColor" stroke="none"/>
+        </svg>
+      </button>
+
+      <button id="btn-mute" title="Silenciar" class="p-1.5 rounded-full text-zinc-300 hover:text-white transition cursor-pointer">
+        <svg id="icon-vol-high" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M11 5 6 9H2v6h4l5 4V5Z" stroke-linejoin="round"/>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" stroke-linecap="round"/>
+        </svg>
+        <svg id="icon-vol-mute" class="hidden w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M11 5 6 9H2v6h4l5 4V5Z" stroke-linejoin="round"/>
+          <path d="m22 9-6 6M16 9l6 6" stroke-linecap="round"/>
+        </svg>
+      </button>
+
+      <input id="volume-slider" type="range" min="0" max="100" value="80" class="spot-slider w-24" />
+    </div>
+  </footer>
+
+  <!-- MODAL: CREATE / RENAME PLAYLIST -->
+  <div id="modal-playlist" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="theme-card border border-white/15 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
+      <h3 id="modal-playlist-title" class="text-lg font-bold">Crear nueva Playlist</h3>
+      <input
+        id="modal-playlist-input"
+        type="text"
+        placeholder="Nombre de la playlist..."
+        maxlength="60"
+        class="w-full bg-black/40 border border-white/15 rounded-lg px-3.5 py-2.5 text-sm text-white outline-none focus:border-[var(--accent)]"
+      />
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="modal-playlist-cancel" class="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-sm font-semibold cursor-pointer">Cancelar</button>
+        <button id="modal-playlist-confirm" class="px-5 py-2 rounded-full accent-bg text-sm font-semibold cursor-pointer">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: IMPORT SPOTIFY PLAYLIST -->
+  <div id="modal-import-spotify" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="theme-card border border-white/15 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center gap-2.5">
+        <span class="w-8 h-8 rounded-full bg-[#1DB954] text-black flex items-center justify-center shrink-0">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm4.58 14.42a.62.62 0 0 1-.86.21c-2.36-1.44-5.33-1.77-8.83-.97a.62.62 0 1 1-.28-1.21c3.83-.87 7.12-.5 9.76 1.11a.62.62 0 0 1 .21.86Zm1.22-2.72a.78.78 0 0 1-1.07.26c-2.7-1.66-6.82-2.14-10.02-1.17a.78.78 0 1 1-.45-1.49c3.65-1.11 8.19-.57 11.28 1.33a.78.78 0 0 1 .26 1.07Zm.11-2.83c-3.24-1.92-8.58-2.1-11.67-1.16a.93.93 0 1 1-.54-1.78c3.55-1.08 9.45-.87 13.17 1.34a.93.93 0 0 1-.96 1.6Z"/>
+          </svg>
+        </span>
+        <div>
+          <h3 class="text-lg font-bold leading-tight">Importar playlist de Spotify</h3>
+          <p class="text-xs text-zinc-400">Pega el enlace público de una playlist o álbum</p>
+        </div>
+      </div>
+
+      <input
+        id="modal-spotify-url-input"
+        type="text"
+        placeholder="https://open.spotify.com/playlist/..."
+        class="w-full bg-black/40 border border-white/15 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-[#1DB954]"
+      />
+
+      <div class="flex justify-end gap-2 pt-1">
+        <button id="modal-spotify-cancel" class="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-sm font-semibold cursor-pointer">Cancelar</button>
+        <button id="modal-spotify-confirm" class="px-5 py-2 rounded-full bg-[#1DB954] hover:bg-[#1ed760] text-black text-sm font-bold flex items-center gap-2 cursor-pointer">
+          <span id="modal-spotify-btn-text">Importar</span>
+          <svg id="modal-spotify-spinner" class="hidden w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <circle cx="12" cy="12" r="9" class="opacity-25"/>
+            <path d="M21 12a9 9 0 0 0-9-9" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD TRACK TO PLAYLIST -->
+  <div id="modal-add-to-playlist" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="theme-card border border-white/15 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold">Añadir a playlist</h3>
+        <button id="modal-add-close" class="p-1 rounded-full hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 6 6 18M6 6l12 12" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div id="modal-add-track-preview" class="flex items-center gap-3 p-2.5 rounded-lg bg-black/30 border border-white/5"></div>
+      <div id="modal-add-playlist-list" class="max-h-60 overflow-y-auto space-y-1.5"></div>
+      <button id="modal-add-create-new" class="w-full py-2.5 rounded-lg border border-dashed border-white/20 hover:border-[var(--accent)] text-sm font-semibold text-zinc-300 hover:text-white transition cursor-pointer">
+        + Crear nueva playlist y añadir
+      </button>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toast-container" class="fixed bottom-24 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
