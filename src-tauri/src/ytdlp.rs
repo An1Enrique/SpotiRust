@@ -110,7 +110,7 @@ fn pick_best_thumbnail(v: &serde_json::Value, video_id: &str) -> String {
 }
 
 /// Searches YouTube tracks via `yt-dlp --dump-json --flat-playlist "ytsearch{limit}:<query>"`.
-async fn search_ytdlp_limit(query: &str, limit: usize) -> Result<Vec<Track>, String> {
+pub(crate) async fn search_ytdlp_limit(query: &str, limit: usize) -> Result<Vec<Track>, String> {
     let trimmed = query.trim();
     if trimmed.is_empty() {
         return Ok(Vec::new());

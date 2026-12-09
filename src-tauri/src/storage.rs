@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use tokio::fs;
 use tokio::sync::Mutex;
 
-use crate::models::{AppConfig, LibraryData};
+use crate::models::{AppConfig, LibraryData, Playlist, LIKED_PLAYLIST_ID, LIKED_PLAYLIST_NAME};
 
 /// Returns the directory containing the running executable for 100% portable storage.
 pub fn exe_dir() -> PathBuf {
@@ -75,19 +75,52 @@ pub async fn save_config_file(config: &AppConfig, io_lock: &Mutex<()>) -> Result
     write_json_atomic(&config_path(), config, io_lock).await
 }
 
+/// Ensures the fixed "Tus Me Gusta" system playlist always exists at index 0.
+pub fn ensure_liked_playlist(lib: &mut LibraryData) -> bool {
+    if let Some(pos) = lib.playlists.iter().position(|p| p.id == LIKED_PLAYLIST_ID) {
+        lib.playlists[pos].is_system = true;
+        lib.playlists[pos].name = LIKED_PLAYLIST_NAME.to_string();
+        if pos != 0 {
+            let liked = lib.playlists.remove(pos);
+            lib.playlists.insert(0, liked);
+            return true;
+        }
+        return false;
+    }
+
+    lib.playlists.insert(
+        0,
+        Playlist {
+            id: LIKED_PLAYLIST_ID.to_string(),
+            name: LIKED_PLAYLIST_NAME.to_string(),
+            created_at: 0,
+            tracks: Vec::new(),
+            is_system: true,
+        },
+    );
+    true
+}
+
 pub async fn load_or_init_library(io_lock: &Mutex<()>) -> Result<LibraryData, String> {
     let path = library_path();
     match fs::read_to_string(&path).await {
         Ok(content) => match serde_json::from_str::<LibraryData>(&content) {
-            Ok(lib) => Ok(lib),
+            Ok(mut lib) => {
+                if ensure_liked_playlist(&mut lib) {
+                    let _ = write_json_atomic(&path, &lib, io_lock).await;
+                }
+                Ok(lib)
+            }
             Err(_) => {
-                let default_lib = LibraryData::default();
+                let mut default_lib = LibraryData::default();
+                ensure_liked_playlist(&mut default_lib);
                 let _ = write_json_atomic(&path, &default_lib, io_lock).await;
                 Ok(default_lib)
             }
         },
         Err(_) => {
-            let default_lib = LibraryData::default();
+            let mut default_lib = LibraryData::default();
+            ensure_liked_playlist(&mut default_lib);
             write_json_atomic(&path, &default_lib, io_lock).await?;
             Ok(default_lib)
         }
@@ -95,13 +128,15 @@ pub async fn load_or_init_library(io_lock: &Mutex<()>) -> Result<LibraryData, St
 }
 
 pub async fn save_library_file(library: &LibraryData, io_lock: &Mutex<()>) -> Result<(), String> {
-    write_json_atomic(&library_path(), library, io_lock).await
+    let mut normalized = library.clone();
+    ensure_liked_playlist(&mut normalized);
+    write_json_atomic(&library_path(), &normalized, io_lock).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::{Playlist, Track};
+    use crate::models::{Playlist, Track, UserProfile};
 
     #[tokio::test]
     async fn atomic_config_and_library_roundtrip() {
@@ -120,6 +155,16 @@ mod tests {
             bg_blur: 18,
             volume: 0.65,
             muted: false,
+            autoplay_radio: true,
+            discord_rpc_enabled: true,
+            discord_client_id: String::new(),
+            profile: UserProfile {
+                configured: true,
+                name: "Anri".to_string(),
+                avatar: "".to_string(),
+                favorite_genres: vec!["Electrónica".to_string(), "Synthwave".to_string()],
+                favorite_artists: vec!["Daft Punk".to_string()],
+            },
         };
         write_json_atomic(&cfg_file, &cfg, &lock).await.unwrap();
         let read_cfg: AppConfig =
@@ -127,8 +172,10 @@ mod tests {
         assert_eq!(read_cfg.theme_preset, "cyberpunk");
         assert_eq!(read_cfg.accent_color, "#A855F7");
         assert_eq!(read_cfg.bg_blur, 18);
+        assert!(read_cfg.profile.configured);
+        assert_eq!(read_cfg.profile.name, "Anri");
 
-        let lib = LibraryData {
+        let mut lib = LibraryData {
             playlists: vec![Playlist {
                 id: "pl_1".to_string(),
                 name: "Favoritas Rust".to_string(),
@@ -141,15 +188,21 @@ mod tests {
                     duration_secs: Some(340),
                     thumbnail: "https://i.ytimg.com/vi/a5uQMwRMHcs/hqdefault.jpg".to_string(),
                 }],
+                is_system: false,
             }],
             history: vec![],
+            recommendations_cache: None,
         };
+        assert!(ensure_liked_playlist(&mut lib));
+        assert_eq!(lib.playlists[0].id, LIKED_PLAYLIST_ID);
+
         write_json_atomic(&lib_file, &lib, &lock).await.unwrap();
         let read_lib: LibraryData =
             serde_json::from_str(&fs::read_to_string(&lib_file).await.unwrap()).unwrap();
-        assert_eq!(read_lib.playlists.len(), 1);
-        assert_eq!(read_lib.playlists[0].name, "Favoritas Rust");
-        assert_eq!(read_lib.playlists[0].tracks[0].duration, "05:40");
+        assert_eq!(read_lib.playlists.len(), 2);
+        assert_eq!(read_lib.playlists[0].name, LIKED_PLAYLIST_NAME);
+        assert_eq!(read_lib.playlists[1].name, "Favoritas Rust");
+        assert_eq!(read_lib.playlists[1].tracks[0].duration, "05:40");
 
         let _ = fs::remove_dir_all(&tmp_dir).await;
     }

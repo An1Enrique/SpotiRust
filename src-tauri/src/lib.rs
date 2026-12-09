@@ -1,4 +1,6 @@
+mod discord_rpc;
 mod models;
+mod recommendations;
 mod spotify;
 mod storage;
 mod ytdlp;
@@ -8,7 +10,9 @@ use std::sync::Arc;
 use tauri::State;
 use tokio::sync::{Mutex, RwLock};
 
-use models::{AppConfig, AppPathsInfo, LibraryData, Track};
+use discord_rpc::{DiscordRpcManager, DiscordStatus, PresencePayload};
+use models::{AppConfig, AppPathsInfo, LibraryData, RecommendationsCache, Track, UserProfile};
+use recommendations::{fetch_radio_tracks, get_or_refresh_recommendations};
 use spotify::{import_spotify_url, ImportedSpotifyPlaylist};
 use storage::{
     config_path, exe_dir, library_path, load_or_init_config, load_or_init_library,
@@ -22,6 +26,8 @@ use ytdlp::{
 pub struct AppState {
     pub stream_cache: Arc<RwLock<HashMap<String, CachedStream>>>,
     pub inflight_preloads: Arc<Mutex<HashSet<String>>>,
+    pub recommendations_cache: Arc<RwLock<Option<RecommendationsCache>>>,
+    pub discord_rpc: DiscordRpcManager,
     pub io_lock: Arc<Mutex<()>>,
 }
 
@@ -30,6 +36,8 @@ impl Default for AppState {
         Self {
             stream_cache: Arc::new(RwLock::new(HashMap::new())),
             inflight_preloads: Arc::new(Mutex::new(HashSet::new())),
+            recommendations_cache: Arc::new(RwLock::new(None)),
+            discord_rpc: DiscordRpcManager::default(),
             io_lock: Arc::new(Mutex::new(())),
         }
     }
@@ -112,6 +120,50 @@ async fn resolve_spotify_track(title: String, artist: String) -> Result<Track, S
 }
 
 #[tauri::command]
+async fn get_recommendations(
+    profile: UserProfile,
+    force_refresh: bool,
+    state: State<'_, AppState>,
+) -> Result<RecommendationsCache, String> {
+    get_or_refresh_recommendations(
+        &profile,
+        force_refresh,
+        &state.recommendations_cache,
+        &state.io_lock,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn get_radio_tracks(
+    seed_title: String,
+    seed_artist: String,
+    profile: UserProfile,
+    exclude_ids: Vec<String>,
+) -> Result<Vec<Track>, String> {
+    fetch_radio_tracks(&seed_title, &seed_artist, &profile, &exclude_ids).await
+}
+
+#[tauri::command]
+async fn update_discord_presence(
+    payload: PresencePayload,
+    state: State<'_, AppState>,
+) -> Result<DiscordStatus, String> {
+    let manager = state.discord_rpc.clone();
+    tokio::task::spawn_blocking(move || manager.update_sync(payload))
+        .await
+        .map_err(|e| format!("Error hilo Discord RPC: {e}"))
+}
+
+#[tauri::command]
+async fn clear_discord_presence(state: State<'_, AppState>) -> Result<DiscordStatus, String> {
+    let manager = state.discord_rpc.clone();
+    tokio::task::spawn_blocking(move || manager.clear_sync())
+        .await
+        .map_err(|e| format!("Error hilo Discord RPC: {e}"))
+}
+
+#[tauri::command]
 async fn get_app_paths() -> Result<AppPathsInfo, String> {
     let ytdlp = resolve_ytdlp_path()
         .map(|p| p.to_string_lossy().to_string())
@@ -145,6 +197,10 @@ pub fn run() {
             pick_background_image,
             import_spotify_playlist,
             resolve_spotify_track,
+            get_recommendations,
+            get_radio_tracks,
+            update_discord_presence,
+            clear_discord_presence,
             get_app_paths
         ])
         .run(tauri::generate_context!())

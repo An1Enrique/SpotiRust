@@ -53,6 +53,25 @@ const THEME_PRESETS = [
   },
 ];
 
+const LIKED_PLAYLIST_ID = "liked_songs";
+
+const PRESET_GENRES = [
+  "Pop",
+  "Rock",
+  "Electrónica",
+  "Hip-Hop",
+  "Indie",
+  "Reggaetón",
+  "Lo-Fi",
+  "Synthwave",
+  "R&B",
+  "Metal",
+  "Jazz",
+  "Clásica",
+  "K-Pop",
+  "Flamenco",
+];
+
 const state = {
   config: {
     theme_preset: "spotify",
@@ -62,11 +81,32 @@ const state = {
     bg_blur: 14,
     volume: 0.8,
     muted: false,
+    autoplay_radio: true,
+    discord_rpc_enabled: true,
+    discord_client_id: "",
+    profile: {
+      configured: false,
+      name: "",
+      avatar: "",
+      favorite_genres: [],
+      favorite_artists: [],
+    },
   },
   library: {
     playlists: [],
     history: [],
+    recommendations_cache: null,
   },
+  recommendations: [],
+  isLoadingRecs: false,
+  isFetchingRadio: false,
+  immersiveOpen: false,
+  visualizerMode: "bars", // "bars" | "wave" | "orbital"
+  vizRafId: null,
+  vizBars: new Float32Array(64),
+  vizPeaks: new Float32Array(64),
+  profileDraft: null,
+  isOnboardingModal: false,
   currentView: "home",
   activePlaylistId: null,
   searchResults: [],
@@ -102,9 +142,16 @@ function cacheDom() {
     "search-input",
     "search-clear-btn",
     "topbar-customize-btn",
+    "topbar-profile-btn",
+    "topbar-profile-avatar",
+    "topbar-profile-initial",
+    "topbar-profile-name",
     "view-home",
     "home-greeting",
+    "btn-refresh-recs",
+    "refresh-recs-icon",
     "home-playlists-grid",
+    "home-recommendations-container",
     "home-go-search",
     "home-history-grid",
     "view-search",
@@ -132,6 +179,10 @@ function cacheDom() {
     "bg-opacity-slider",
     "bg-blur-label",
     "bg-blur-slider",
+    "discord-rpc-toggle",
+    "discord-client-id-input",
+    "discord-rpc-test-btn",
+    "discord-rpc-status",
     "portable-paths-info",
     "queue-drawer",
     "queue-clear-btn",
@@ -142,6 +193,8 @@ function cacheDom() {
     "player-cover-placeholder",
     "player-title",
     "player-artist",
+    "player-like-btn",
+    "player-like-icon",
     "player-add-playlist-btn",
     "btn-shuffle",
     "btn-prev",
@@ -155,11 +208,54 @@ function cacheDom() {
     "time-current",
     "seek-slider",
     "time-total",
+    "btn-toggle-radio",
+    "btn-toggle-immersive",
     "btn-toggle-queue",
+    "player-cover-wrap",
+    "immersive-overlay",
+    "immersive-bg-img",
+    "immersive-canvas",
+    "immersive-fullscreen-btn",
+    "immersive-close-btn",
+    "immersive-cover-shell",
+    "immersive-cover",
+    "immersive-cover-placeholder",
+    "immersive-title",
+    "immersive-artist",
+    "immersive-time-current",
+    "immersive-seek-slider",
+    "immersive-time-total",
+    "immersive-like-btn",
+    "immersive-like-icon",
+    "immersive-prev-btn",
+    "immersive-play-pause",
+    "immersive-icon-play",
+    "immersive-icon-pause",
+    "immersive-next-btn",
     "btn-mute",
     "icon-vol-high",
     "icon-vol-mute",
     "volume-slider",
+    "modal-profile",
+    "modal-profile-title",
+    "modal-profile-subtitle",
+    "modal-profile-close",
+    "profile-avatar-preview",
+    "profile-avatar-initial",
+    "profile-name-input",
+    "profile-avatar-input",
+    "profile-pick-avatar-btn",
+    "profile-clear-avatar-btn",
+    "profile-genres-count",
+    "profile-genres-chips",
+    "profile-custom-genre-input",
+    "profile-add-genre-btn",
+    "profile-artists-count",
+    "profile-artists-chips",
+    "profile-artist-input",
+    "profile-add-artist-btn",
+    "profile-cancel-btn",
+    "profile-save-btn",
     "modal-playlist",
     "modal-playlist-title",
     "modal-playlist-input",
@@ -308,6 +404,13 @@ function applyThemeConfig(cfg) {
   dom["bg-blur-slider"].value = blurPx;
   dom["bg-blur-label"].textContent = `${blurPx}px`;
 
+  if (dom["discord-rpc-toggle"]) {
+    dom["discord-rpc-toggle"].checked = Boolean(cfg.discord_rpc_enabled);
+  }
+  if (dom["discord-client-id-input"] && document.activeElement !== dom["discord-client-id-input"]) {
+    dom["discord-client-id-input"].value = cfg.discord_client_id || "";
+  }
+
   renderThemePresets();
 
   // Refresh progress & volume slider accent gradients
@@ -430,7 +533,60 @@ async function loadPortablePaths() {
   }
 }
 
+/* ---------------- LIKED SONGS ("TUS ME GUSTA") ---------------- */
+
+function getLikedPlaylist() {
+  return state.library.playlists.find((p) => p.id === LIKED_PLAYLIST_ID) || null;
+}
+
+function isTrackLiked(trackId) {
+  if (!trackId) return false;
+  const liked = getLikedPlaylist();
+  return Boolean(liked && liked.tracks.some((t) => t.id === trackId));
+}
+
+async function toggleLikeTrack(track) {
+  if (!track || !track.id) return;
+  let liked = getLikedPlaylist();
+  if (!liked) {
+    liked = {
+      id: LIKED_PLAYLIST_ID,
+      name: "Tus Me Gusta",
+      created_at: 0,
+      tracks: [],
+      is_system: true,
+    };
+    state.library.playlists.unshift(liked);
+  }
+
+  const existingIdx = liked.tracks.findIndex((t) => t.id === track.id);
+  if (existingIdx >= 0) {
+    liked.tracks.splice(existingIdx, 1);
+    showToast(`Quitada de Tus Me Gusta: ${track.title}`);
+  } else {
+    liked.tracks.unshift({ ...track });
+    showToast(`Guardada en Tus Me Gusta: ${track.title}`);
+  }
+
+  await saveLibraryNow();
+  renderSidebarPlaylists();
+  updatePlayerBarUI();
+}
+
 /* ---------------- COVER MOSAIC & COLOR EXTRACTION ---------------- */
+
+function renderPlaylistCoverHtml(pl, sizeClasses = "w-full h-full") {
+  if (pl && pl.id === LIKED_PLAYLIST_ID) {
+    return `
+      <div class="${sizeClasses} bg-gradient-to-br from-indigo-600 via-purple-600 to-emerald-400 flex items-center justify-center text-white">
+        <svg class="w-1/2 h-1/2 drop-shadow" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
+        </svg>
+      </div>
+    `;
+  }
+  return renderCoverHtml(pl?.tracks, sizeClasses);
+}
 
 function renderCoverHtml(tracks, sizeClasses = "w-full h-full") {
   if (!tracks || tracks.length === 0) {
@@ -523,11 +679,11 @@ function renderSidebarPlaylists() {
           }"
         >
           <div class="w-11 h-11 rounded-md overflow-hidden shrink-0 bg-zinc-800">
-            ${renderCoverHtml(pl.tracks)}
+            ${renderPlaylistCoverHtml(pl)}
           </div>
           <div class="min-w-0 flex-1">
             <div class="text-sm font-semibold truncate">${escapeHtml(pl.name)}</div>
-            <div class="text-xs text-zinc-400 truncate">Playlist • ${pl.tracks.length} ${pl.tracks.length === 1 ? "canción" : "canciones"}</div>
+            <div class="text-xs text-zinc-400 truncate">${pl.id === LIKED_PLAYLIST_ID ? "Fijada" : "Playlist"} • ${pl.tracks.length} ${pl.tracks.length === 1 ? "canción" : "canciones"}</div>
           </div>
         </button>
       `;
@@ -543,30 +699,50 @@ function renderSidebarPlaylists() {
 
 function getGreeting() {
   const h = new Date().getHours();
-  if (h >= 6 && h < 12) return "Buenos días";
-  if (h >= 12 && h < 20) return "Buenas tardes";
-  return "Buenas noches";
+  let base = "Buenas noches";
+  if (h >= 6 && h < 12) base = "Buenos días";
+  else if (h >= 12 && h < 20) base = "Buenas tardes";
+
+  const name = (state.config.profile?.name || "").trim();
+  return name ? `${base}, ${name}` : base;
 }
 
 function renderTrackCardHtml(track, sourceListKey, idx) {
   const isCurrent = getCurrentTrack()?.id === track.id;
+  const liked = isTrackLiked(track.id);
   return `
     <div class="theme-card group rounded-xl p-3 flex flex-col gap-2.5 border border-white/5 relative">
       <div class="relative aspect-square w-full rounded-lg overflow-hidden bg-zinc-900 shadow-lg">
         <img src="${escapeHtml(track.thumbnail)}" alt="${escapeHtml(track.title)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" loading="lazy" />
 
-        <!-- Top-right Add to Playlist '+' button -->
-        <button
-          data-action="add-playlist"
-          data-source="${sourceListKey}"
-          data-idx="${idx}"
-          title="Añadir a playlist"
-          class="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/75 hover:bg-black text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition shadow-md cursor-pointer"
-        >
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
-            <path d="M12 5v14M5 12h14" stroke-linecap="round"/>
-          </svg>
-        </button>
+        <!-- Top-right action buttons: Heart (Like) + Add to Playlist -->
+        <div class="absolute top-2 right-2 flex items-center gap-1.5">
+          <button
+            data-action="toggle-like"
+            data-source="${sourceListKey}"
+            data-idx="${idx}"
+            title="${liked ? "Quitar de Tus Me Gusta" : "Guardar en Tus Me Gusta"}"
+            class="w-8 h-8 rounded-full bg-black/75 hover:bg-black flex items-center justify-center transition shadow-md cursor-pointer ${
+              liked ? "opacity-100 accent-text" : "text-white opacity-0 group-hover:opacity-100"
+            }"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="${liked ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2.1">
+              <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" stroke-linejoin="round"/>
+            </svg>
+          </button>
+
+          <button
+            data-action="add-playlist"
+            data-source="${sourceListKey}"
+            data-idx="${idx}"
+            title="Añadir a playlist"
+            class="w-8 h-8 rounded-full bg-black/75 hover:bg-black text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition shadow-md cursor-pointer"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+              <path d="M12 5v14M5 12h14" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
 
         <!-- Top-left Add to Queue button -->
         <button
@@ -617,6 +793,14 @@ function bindTrackCardEvents(container, tracks, sourceName) {
     });
   });
 
+  container.querySelectorAll("[data-action='toggle-like']").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const idx = Number(btn.dataset.idx);
+      toggleLikeTrack(tracks[idx]);
+    });
+  });
+
   container.querySelectorAll("[data-action='add-playlist']").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -632,6 +816,106 @@ function bindTrackCardEvents(container, tracks, sourceName) {
       enqueueTrack(tracks[idx]);
     });
   });
+}
+
+function renderRecommendationsShelves() {
+  const container = dom["home-recommendations-container"];
+  if (!container) return;
+
+  dom["refresh-recs-icon"]?.classList.toggle("animate-spin", state.isLoadingRecs);
+  if (dom["btn-refresh-recs"]) {
+    dom["btn-refresh-recs"].disabled = state.isLoadingRecs;
+  }
+
+  if (state.isLoadingRecs && state.recommendations.length === 0) {
+    container.innerHTML = Array.from({ length: 2 })
+      .map(
+        () => `
+          <div class="space-y-3">
+            <div class="h-6 w-56 rounded bg-white/10 animate-pulse"></div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4">
+              ${Array.from({ length: 5 })
+                .map(
+                  () => `
+                    <div class="theme-card rounded-xl p-3 space-y-3 animate-pulse border border-white/5">
+                      <div class="aspect-square w-full rounded-lg bg-white/10"></div>
+                      <div class="h-3.5 bg-white/10 rounded w-4/5"></div>
+                      <div class="h-3 bg-white/10 rounded w-1/2"></div>
+                    </div>
+                  `
+                )
+                .join("")}
+            </div>
+          </div>
+        `
+      )
+      .join("");
+    return;
+  }
+
+  if (state.recommendations.length === 0) {
+    container.innerHTML = `
+      <div class="theme-card rounded-xl p-6 border border-white/10 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div class="text-sm font-bold">Personaliza tus gustos para recibir recomendaciones</div>
+          <div class="text-xs text-zinc-400 mt-0.5">Elige tus géneros y artistas favoritos en Mi Perfil y SpotiRust generará mezclas locales para ti.</div>
+        </div>
+        <button id="home-open-profile-cta" class="px-4 py-2 rounded-full accent-bg text-xs font-bold cursor-pointer">Configurar gustos</button>
+      </div>
+    `;
+    document.getElementById("home-open-profile-cta")?.addEventListener("click", () => openProfileModal(false));
+    return;
+  }
+
+  container.innerHTML = state.recommendations
+    .map(
+      (section, sIdx) => `
+        <div class="space-y-3.5" data-rec-section="${sIdx}">
+          <div>
+            <h2 class="text-xl font-bold tracking-tight">${escapeHtml(section.title)}</h2>
+            <p class="text-xs text-zinc-400 mt-0.5">${escapeHtml(section.subtitle)}</p>
+          </div>
+          <div class="rec-shelf-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4">
+            ${section.tracks.map((t, i) => renderTrackCardHtml(t, `rec_${sIdx}`, i)).join("")}
+          </div>
+        </div>
+      `
+    )
+    .join("");
+
+  container.querySelectorAll("[data-rec-section]").forEach((el) => {
+    const sIdx = Number(el.dataset.recSection);
+    const section = state.recommendations[sIdx];
+    const grid = el.querySelector(".rec-shelf-grid");
+    if (section && grid) {
+      bindTrackCardEvents(grid, section.tracks, `rec_${sIdx}`);
+    }
+  });
+}
+
+async function loadRecommendations(forceRefresh = false) {
+  if (state.isLoadingRecs) return;
+  state.isLoadingRecs = true;
+  if (state.currentView === "home") renderRecommendationsShelves();
+
+  try {
+    const res = await invoke("get_recommendations", {
+      profile: state.config.profile,
+      forceRefresh,
+    });
+    state.recommendations = Array.isArray(res?.sections) ? res.sections : [];
+    state.library.recommendations_cache = res || null;
+    if (forceRefresh) {
+      showToast("Recomendaciones actualizadas");
+    }
+  } catch (err) {
+    if (forceRefresh) {
+      showToast(`No se pudieron actualizar recomendaciones: ${err}`, true);
+    }
+  } finally {
+    state.isLoadingRecs = false;
+    if (state.currentView === "home") renderRecommendationsShelves();
+  }
 }
 
 function renderHomeView() {
@@ -662,7 +946,7 @@ function renderHomeView() {
       .map(
         (pl) => `
           <div data-pl-id="${escapeHtml(pl.id)}" class="home-pl-pill theme-card group flex items-center gap-3 rounded-lg overflow-hidden border border-white/5 cursor-pointer pr-3">
-            <div class="w-16 h-16 shrink-0 bg-zinc-800">${renderCoverHtml(pl.tracks)}</div>
+            <div class="w-16 h-16 shrink-0 bg-zinc-800">${renderPlaylistCoverHtml(pl)}</div>
             <div class="min-w-0 flex-1">
               <div class="font-bold text-sm truncate">${escapeHtml(pl.name)}</div>
               <div class="text-xs text-zinc-400">${pl.tracks.length} canciones</div>
@@ -692,6 +976,8 @@ function renderHomeView() {
       });
     });
   }
+
+  renderRecommendationsShelves();
 
   // Recently played history
   const histGrid = dom["home-history-grid"];
@@ -764,8 +1050,11 @@ function renderPlaylistView() {
     return;
   }
 
-  dom["playlist-cover-box"].innerHTML = renderCoverHtml(pl.tracks);
+  const isLikedPl = pl.id === LIKED_PLAYLIST_ID || Boolean(pl.is_system);
+  dom["playlist-cover-box"].innerHTML = renderPlaylistCoverHtml(pl);
   dom["playlist-title-heading"].textContent = pl.name;
+  dom["playlist-rename-btn"].classList.toggle("hidden", isLikedPl);
+  dom["playlist-delete-btn"].classList.toggle("hidden", isLikedPl);
 
   const totalSecs = pl.tracks.reduce((acc, t) => acc + (t.duration_secs || 0), 0);
   const minsTotal = Math.floor(totalSecs / 60);
@@ -773,7 +1062,11 @@ function renderPlaylistView() {
     totalSecs > 0 ? ` • ${minsTotal} min aprox.` : ""
   }`;
 
-  updatePlaylistGradientFromTrack(pl.tracks[0]);
+  if (isLikedPl) {
+    document.documentElement.style.setProperty("--playlist-header-rgb", "99, 102, 241");
+  } else {
+    updatePlaylistGradientFromTrack(pl.tracks[0]);
+  }
 
   const tbody = dom["playlist-tracks-tbody"];
   if (pl.tracks.length === 0) {
@@ -939,12 +1232,20 @@ function updatePlayerBarUI() {
     dom["player-cover-placeholder"].classList.add("hidden");
     dom["player-title"].textContent = current.title;
     dom["player-artist"].textContent = current.artist;
+    dom["player-like-btn"].classList.remove("hidden");
     dom["player-add-playlist-btn"].classList.remove("hidden");
+
+    const liked = isTrackLiked(current.id);
+    dom["player-like-btn"].classList.toggle("accent-text", liked);
+    dom["player-like-btn"].classList.toggle("text-zinc-400", !liked);
+    dom["player-like-btn"].title = liked ? "Quitar de Tus Me Gusta" : "Guardar en Tus Me Gusta";
+    dom["player-like-icon"].setAttribute("fill", liked ? "currentColor" : "none");
   } else {
     dom["player-cover"].classList.add("hidden");
     dom["player-cover-placeholder"].classList.remove("hidden");
     dom["player-title"].textContent = "Sin reproducción";
     dom["player-artist"].textContent = "Busca o elige una canción";
+    dom["player-like-btn"].classList.add("hidden");
     dom["player-add-playlist-btn"].classList.add("hidden");
   }
 
@@ -959,6 +1260,15 @@ function updatePlayerBarUI() {
   dom["btn-repeat"].classList.toggle("text-zinc-400", state.repeatMode === "off");
   dom["repeat-one-badge"].classList.toggle("hidden", state.repeatMode !== "one");
 
+  const radioOn = Boolean(state.config.autoplay_radio);
+  dom["btn-toggle-radio"].classList.toggle("accent-text", radioOn);
+  dom["btn-toggle-radio"].classList.toggle("accent-border", radioOn);
+  dom["btn-toggle-radio"].classList.toggle("text-zinc-400", !radioOn);
+  dom["btn-toggle-radio"].classList.toggle("border-white/10", !radioOn);
+  dom["btn-toggle-radio"].title = radioOn
+    ? "Radio automática: Activada (seguirá con temas similares)"
+    : "Radio automática: Desactivada";
+
   const audio = dom["audio-player"];
   const vol = state.config.muted ? 0 : state.config.volume;
   audio.volume = vol;
@@ -969,6 +1279,7 @@ function updatePlayerBarUI() {
   dom["icon-vol-mute"].classList.toggle("hidden", !state.config.muted && vol > 0);
 
   renderQueueDrawer();
+  updateImmersiveUI();
   if (state.currentView === "playlist") renderPlaylistView();
   if (state.currentView === "search") renderSearchView();
   if (state.currentView === "home") renderHomeView();
@@ -1097,9 +1408,49 @@ function togglePlayPause() {
   }
 }
 
-function playNext(autoAdvance = false) {
-  const nextIdx = getNextIndex(autoAdvance);
-  if (nextIdx === -1) {
+async function fetchAndAppendRadioTracks() {
+  if (state.isFetchingRadio) return 0;
+  state.isFetchingRadio = true;
+  try {
+    const seed = getCurrentTrack() || state.queue[state.queue.length - 1] || state.library.history[0];
+    const excludeIds = Array.from(
+      new Set([
+        ...state.queue.map((t) => t.id),
+        ...state.library.history.slice(0, 25).map((t) => t.id),
+      ])
+    );
+
+    const tracks = await invoke("get_radio_tracks", {
+      seedTitle: seed?.title || "",
+      seedArtist: seed?.artist || "",
+      profile: state.config.profile,
+      excludeIds,
+    });
+
+    if (Array.isArray(tracks) && tracks.length > 0) {
+      state.queue.push(...tracks);
+      renderQueueDrawer();
+      return tracks.length;
+    }
+    return 0;
+  } catch {
+    return 0;
+  } finally {
+    state.isFetchingRadio = false;
+  }
+}
+
+async function playNext(autoAdvance = false) {
+  let nextIdx = getNextIndex(autoAdvance);
+  if (nextIdx === -1 && state.config.autoplay_radio) {
+    showToast("Radio automática: buscando temas similares...");
+    const added = await fetchAndAppendRadioTracks();
+    if (added > 0) {
+      nextIdx = state.queueIndex + 1;
+    }
+  }
+
+  if (nextIdx === -1 || nextIdx >= state.queue.length) {
     state.isPlaying = false;
     updatePlayerBarUI();
     return;
@@ -1139,6 +1490,20 @@ function maybePreloadNextTrack() {
         })
         .catch(() => {});
     }
+  } else if (state.config.autoplay_radio && state.repeatMode === "off") {
+    // End of queue reached: pre-fetch similar Radio tracks in background and preload the first one
+    fetchAndAppendRadioTracks()
+      .then((added) => {
+        if (added > 0) {
+          const upcoming = state.queue[state.queueIndex + 1];
+          if (upcoming) {
+            return ensureTrackResolved(upcoming).then((videoId) => {
+              if (videoId) return invoke("preload_track", { videoId });
+            });
+          }
+        }
+      })
+      .catch(() => {});
   }
 }
 
@@ -1180,6 +1545,529 @@ async function performSearch(query) {
 const debouncedSearch = debounce((val) => {
   performSearch(val);
 }, 450);
+
+/* ---------------- DISCORD RICH PRESENCE ---------------- */
+
+function setDiscordStatusBadge(status) {
+  const el = dom["discord-rpc-status"];
+  if (!el || !status) return;
+  el.textContent = status.message || "Sin configurar";
+  el.classList.toggle("text-emerald-300", Boolean(status.connected));
+  el.classList.toggle("border-emerald-500/40", Boolean(status.connected));
+  el.classList.toggle("bg-emerald-500/15", Boolean(status.connected));
+  el.classList.toggle("text-zinc-300", !status.connected);
+  el.classList.toggle("border-white/10", !status.connected);
+  el.classList.toggle("bg-white/5", !status.connected);
+}
+
+async function syncDiscordPresence(showFeedback = false) {
+  if (!state.config.discord_rpc_enabled) {
+    try {
+      const st = await invoke("clear_discord_presence");
+      setDiscordStatusBadge(st);
+    } catch {}
+    return;
+  }
+
+  const clientId = (state.config.discord_client_id || "").trim();
+  if (!clientId) {
+    const st = {
+      connected: false,
+      message: "Añade tu Discord Application ID para activar",
+    };
+    setDiscordStatusBadge(st);
+    if (showFeedback) showToast(st.message, true);
+    return;
+  }
+
+  const current = getCurrentTrack();
+  const audio = dom["audio-player"];
+  const payload = current
+    ? {
+        client_id: clientId,
+        title: current.title,
+        artist: current.artist,
+        thumbnail: current.thumbnail || "",
+        duration_secs:
+          Number.isFinite(audio.duration) && audio.duration > 0
+            ? Math.floor(audio.duration)
+            : current.duration_secs || null,
+        elapsed_secs: Number.isFinite(audio.currentTime)
+          ? Math.floor(audio.currentTime)
+          : 0,
+        is_playing: state.isPlaying,
+      }
+    : {
+        client_id: clientId,
+        title: "Explorando música",
+        artist: "SpotiRust",
+        thumbnail: "",
+        duration_secs: null,
+        elapsed_secs: null,
+        is_playing: false,
+      };
+
+  try {
+    const st = await invoke("update_discord_presence", { payload });
+    setDiscordStatusBadge(st);
+    if (showFeedback) {
+      showToast(st.message, !st.connected);
+    }
+  } catch (err) {
+    setDiscordStatusBadge({ connected: false, message: String(err) });
+    if (showFeedback) showToast(String(err), true);
+  }
+}
+
+/* ---------------- IMMERSIVE AUDIO VISUALIZER ---------------- */
+
+function updateImmersiveUI() {
+  const current = getCurrentTrack();
+  if (current) {
+    dom["immersive-cover"].src = current.thumbnail;
+    dom["immersive-cover"].classList.remove("hidden");
+    dom["immersive-cover-placeholder"].classList.add("hidden");
+    dom["immersive-bg-img"].style.backgroundImage = `url("${current.thumbnail.replace(/"/g, '\\"')}")`;
+    dom["immersive-title"].textContent = current.title;
+    dom["immersive-artist"].textContent = current.artist;
+
+    const liked = isTrackLiked(current.id);
+    dom["immersive-like-btn"].classList.toggle("accent-text", liked);
+    dom["immersive-like-btn"].classList.toggle("text-zinc-300", !liked);
+    dom["immersive-like-icon"].setAttribute("fill", liked ? "currentColor" : "none");
+  } else {
+    dom["immersive-cover"].classList.add("hidden");
+    dom["immersive-cover-placeholder"].classList.remove("hidden");
+    dom["immersive-bg-img"].style.backgroundImage = "";
+    dom["immersive-title"].textContent = "Sin reproducción";
+    dom["immersive-artist"].textContent = "Elige una canción para iniciar el visualizador";
+  }
+
+  dom["immersive-icon-play"].classList.toggle("hidden", state.isPlaying);
+  dom["immersive-icon-pause"].classList.toggle("hidden", !state.isPlaying);
+  dom["btn-toggle-immersive"].classList.toggle("accent-text", state.immersiveOpen);
+  dom["btn-toggle-immersive"].classList.toggle("text-zinc-400", !state.immersiveOpen);
+}
+
+function resizeImmersiveCanvas() {
+  const canvas = dom["immersive-canvas"];
+  if (!canvas || !state.immersiveOpen) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  canvas.width = Math.floor(w * dpr);
+  canvas.height = Math.floor(h * dpr);
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function setVisualizerMode(mode) {
+  state.visualizerMode = mode;
+  document.querySelectorAll(".viz-mode-btn").forEach((btn) => {
+    const active = btn.dataset.vizMode === mode;
+    btn.classList.toggle("bg-white/15", active);
+    btn.classList.toggle("text-white", active);
+    btn.classList.toggle("border-white/20", active);
+    btn.classList.toggle("bg-white/5", !active);
+    btn.classList.toggle("text-zinc-300", !active);
+    btn.classList.toggle("border-white/10", !active);
+  });
+}
+
+function drawVisualizerFrame(ts) {
+  if (!state.immersiveOpen) {
+    state.vizRafId = null;
+    return;
+  }
+
+  const canvas = dom["immersive-canvas"];
+  const ctx = canvas.getContext("2d");
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  ctx.clearRect(0, 0, w, h);
+
+  const audio = dom["audio-player"];
+  const accentHex = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#1DB954";
+  const { r, g, b } = hexToRgb(accentHex);
+  const t = ts * 0.001;
+  const trackPhase = (audio.currentTime || 0) * 2.4;
+  const volFactor = state.config.muted ? 0.12 : Math.max(0.25, state.config.volume);
+  const energy = state.isPlaying ? volFactor : 0.08;
+
+  // Compute smooth multi-harmonic frequency bins (64 bars)
+  const bars = state.vizBars;
+  const peaks = state.vizPeaks;
+  const count = bars.length;
+  let bassAvg = 0;
+
+  for (let i = 0; i < count; i++) {
+    const norm = i / (count - 1);
+    const mirror = 1 - Math.abs(norm * 2 - 1); // Higher energy in center/low-mids
+    const beat = state.isPlaying
+      ? Math.pow(0.5 + 0.5 * Math.sin(trackPhase * 2.1 + t * 2.4), 2.2) * (1 - norm * 0.45)
+      : 0.05;
+    const harmonic =
+      0.42 * Math.sin(t * 3.1 + i * 0.34 + trackPhase) +
+      0.33 * Math.cos(t * 5.3 - i * 0.52 + trackPhase * 1.3) +
+      0.25 * Math.sin(t * 8.2 + i * 0.87);
+    const target = Math.max(0.03, Math.min(1, (0.22 + mirror * 0.42 + beat * 0.45 + harmonic * 0.28) * energy));
+
+    bars[i] += (target - bars[i]) * (state.isPlaying ? 0.24 : 0.08);
+    if (bars[i] > peaks[i]) {
+      peaks[i] = bars[i];
+    } else {
+      peaks[i] = Math.max(0, peaks[i] - 0.009);
+    }
+    if (i < 12) bassAvg += bars[i];
+  }
+  bassAvg /= 12;
+
+  // Subtle album cover pulse synchronized with bass
+  if (dom["immersive-cover-shell"]) {
+    const scale = state.isPlaying ? 1 + bassAvg * 0.045 : 1;
+    dom["immersive-cover-shell"].style.transform = `scale(${scale.toFixed(4)})`;
+    dom["immersive-cover-shell"].style.boxShadow = `0 25px 70px rgba(${r}, ${g}, ${b}, ${(0.22 + bassAvg * 0.35).toFixed(2)})`;
+  }
+
+  if (state.visualizerMode === "bars") {
+    const usableW = Math.min(w * 0.86, 1180);
+    const startX = (w - usableW) / 2;
+    const gap = 4;
+    const barW = Math.max(3, usableW / count - gap);
+    const maxBarH = h * 0.32;
+    const baseY = h - 18;
+
+    const grad = ctx.createLinearGradient(0, baseY - maxBarH, 0, baseY);
+    grad.addColorStop(0, `rgba(255, 255, 255, 0.92)`);
+    grad.addColorStop(0.35, `rgba(${r}, ${g}, ${b}, 0.92)`);
+    grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0.12)`);
+
+    ctx.save();
+    ctx.shadowColor = `rgba(${r}, ${g}, ${b}, 0.55)`;
+    ctx.shadowBlur = 14;
+
+    for (let i = 0; i < count; i++) {
+      const x = startX + i * (barW + gap);
+      const barH = Math.max(4, bars[i] * maxBarH);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.roundRect(x, baseY - barH, barW, barH, [4, 4, 0, 0]);
+      ctx.fill();
+
+      // Floating peak cap
+      const peakY = baseY - Math.max(6, peaks[i] * maxBarH) - 4;
+      ctx.fillStyle = `rgba(255, 255, 255, 0.78)`;
+      ctx.fillRect(x, peakY, barW, 2.5);
+    }
+    ctx.restore();
+  } else if (state.visualizerMode === "wave") {
+    const centerY = h * 0.56;
+    const layers = 4;
+    for (let l = 0; l < layers; l++) {
+      ctx.save();
+      ctx.beginPath();
+      const amp = (36 + l * 22) * (0.35 + energy * 0.95);
+      const freq = 0.0045 + l * 0.0018;
+      const speed = t * (1.8 + l * 0.55) + trackPhase * 0.4;
+      ctx.moveTo(0, centerY);
+      for (let x = 0; x <= w; x += 8) {
+        const binIdx = Math.min(count - 1, Math.floor((x / w) * count));
+        const mod = 0.55 + bars[binIdx] * 1.1;
+        const y =
+          centerY +
+          Math.sin(x * freq + speed) * amp * mod +
+          Math.cos(x * freq * 1.7 - speed * 0.8) * (amp * 0.35);
+        ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle =
+        l === 0
+          ? `rgba(255, 255, 255, 0.72)`
+          : `rgba(${r}, ${g}, ${b}, ${(0.62 - l * 0.13).toFixed(2)})`;
+      ctx.lineWidth = l === 0 ? 2.5 : 3.5;
+      ctx.shadowColor = `rgba(${r}, ${g}, ${b}, 0.7)`;
+      ctx.shadowBlur = 18;
+      ctx.stroke();
+      ctx.restore();
+    }
+  } else if (state.visualizerMode === "orbital") {
+    const cx = w / 2;
+    const cy = h * 0.43;
+    const baseRadius = Math.min(w, h) * 0.195;
+    const rays = 72;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.shadowColor = `rgba(${r}, ${g}, ${b}, 0.75)`;
+    ctx.shadowBlur = 16;
+
+    for (let i = 0; i < rays; i++) {
+      const angle = (i / rays) * Math.PI * 2 + t * 0.25;
+      const bin = bars[i % count];
+      const len = 12 + bin * Math.min(w, h) * 0.16;
+      const x1 = Math.cos(angle) * baseRadius;
+      const y1 = Math.sin(angle) * baseRadius;
+      const x2 = Math.cos(angle) * (baseRadius + len);
+      const y2 = Math.sin(angle) * (baseRadius + len);
+
+      ctx.strokeStyle = i % 3 === 0 ? `rgba(255, 255, 255, 0.85)` : `rgba(${r}, ${g}, ${b}, 0.88)`;
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  state.vizRafId = requestAnimationFrame(drawVisualizerFrame);
+}
+
+function openImmersiveMode() {
+  state.immersiveOpen = true;
+  dom["immersive-overlay"].classList.remove("hidden");
+  updateImmersiveUI();
+  resizeImmersiveCanvas();
+  if (!state.vizRafId) {
+    state.vizRafId = requestAnimationFrame(drawVisualizerFrame);
+  }
+}
+
+function closeImmersiveMode() {
+  state.immersiveOpen = false;
+  dom["immersive-overlay"].classList.add("hidden");
+  if (document.fullscreenElement) {
+    document.exitFullscreen().catch(() => {});
+  }
+  if (state.vizRafId) {
+    cancelAnimationFrame(state.vizRafId);
+    state.vizRafId = null;
+  }
+  updateImmersiveUI();
+}
+
+function toggleImmersiveMode() {
+  if (state.immersiveOpen) {
+    closeImmersiveMode();
+  } else {
+    openImmersiveMode();
+  }
+}
+
+/* ---------------- USER PROFILE & ONBOARDING MODAL ---------------- */
+
+function getProfileInitial(name) {
+  const trimmed = (name || "").trim();
+  return trimmed ? trimmed[0].toUpperCase() : "S";
+}
+
+function renderProfileBadge() {
+  const profile = state.config.profile || {};
+  const name = (profile.name || "").trim();
+  const initial = getProfileInitial(name);
+  const avatarUrl = resolveBackgroundUrl(profile.avatar || "");
+
+  dom["topbar-profile-name"].textContent = name || "Mi Perfil";
+  dom["topbar-profile-initial"].textContent = initial;
+
+  if (avatarUrl) {
+    dom["topbar-profile-avatar"].src = avatarUrl;
+    dom["topbar-profile-avatar"].classList.remove("hidden");
+    dom["topbar-profile-initial"].classList.add("hidden");
+  } else {
+    dom["topbar-profile-avatar"].classList.add("hidden");
+    dom["topbar-profile-initial"].classList.remove("hidden");
+  }
+}
+
+function updateProfileAvatarPreview() {
+  const name = dom["profile-name-input"].value;
+  const rawAvatar = dom["profile-avatar-input"].value;
+  const avatarUrl = resolveBackgroundUrl(rawAvatar);
+
+  dom["profile-avatar-initial"].textContent = getProfileInitial(name);
+  if (avatarUrl) {
+    dom["profile-avatar-preview"].src = avatarUrl;
+    dom["profile-avatar-preview"].classList.remove("hidden");
+    dom["profile-avatar-initial"].classList.add("hidden");
+  } else {
+    dom["profile-avatar-preview"].classList.add("hidden");
+    dom["profile-avatar-initial"].classList.remove("hidden");
+  }
+}
+
+function renderProfileModalChips() {
+  if (!state.profileDraft) return;
+  const { favorite_genres: selectedGenres, favorite_artists: selectedArtists } = state.profileDraft;
+
+  const allGenres = Array.from(new Set([...PRESET_GENRES, ...selectedGenres]));
+  dom["profile-genres-count"].textContent = `${selectedGenres.length} ${selectedGenres.length === 1 ? "seleccionado" : "seleccionados"}`;
+  dom["profile-genres-chips"].innerHTML = allGenres
+    .map((g) => {
+      const active = selectedGenres.some((x) => x.toLowerCase() === g.toLowerCase());
+      return `
+        <button
+          type="button"
+          data-genre-chip="${escapeHtml(g)}"
+          class="px-3 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
+            active
+              ? "accent-bg border-transparent shadow"
+              : "bg-white/5 hover:bg-white/15 border-white/15 text-zinc-200"
+          }"
+        >
+          ${escapeHtml(g)}
+        </button>
+      `;
+    })
+    .join("");
+
+  dom["profile-genres-chips"].querySelectorAll("[data-genre-chip]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const g = btn.dataset.genreChip;
+      const idx = state.profileDraft.favorite_genres.findIndex(
+        (x) => x.toLowerCase() === g.toLowerCase()
+      );
+      if (idx >= 0) {
+        state.profileDraft.favorite_genres.splice(idx, 1);
+      } else {
+        state.profileDraft.favorite_genres.push(g);
+      }
+      renderProfileModalChips();
+    });
+  });
+
+  dom["profile-artists-count"].textContent = `${selectedArtists.length} / 5`;
+  if (selectedArtists.length === 0) {
+    dom["profile-artists-chips"].innerHTML = `<span class="text-xs text-zinc-500">Añade hasta 5 artistas favoritos para afinar tus recomendaciones.</span>`;
+  } else {
+    dom["profile-artists-chips"].innerHTML = selectedArtists
+      .map(
+        (a, idx) => `
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/15 text-xs font-semibold text-white">
+            <span>${escapeHtml(a)}</span>
+            <button type="button" data-remove-artist="${idx}" class="text-zinc-300 hover:text-red-300 cursor-pointer">×</button>
+          </span>
+        `
+      )
+      .join("");
+
+    dom["profile-artists-chips"].querySelectorAll("[data-remove-artist]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.profileDraft.favorite_artists.splice(Number(btn.dataset.removeArtist), 1);
+        renderProfileModalChips();
+      });
+    });
+  }
+}
+
+function addCustomGenreToDraft() {
+  const input = dom["profile-custom-genre-input"];
+  const val = input.value.trim();
+  if (!val || !state.profileDraft) return;
+  const exists = state.profileDraft.favorite_genres.some(
+    (g) => g.toLowerCase() === val.toLowerCase()
+  );
+  if (!exists) {
+    state.profileDraft.favorite_genres.push(val);
+  }
+  input.value = "";
+  renderProfileModalChips();
+}
+
+function addArtistToDraft() {
+  const input = dom["profile-artist-input"];
+  const val = input.value.trim();
+  if (!val || !state.profileDraft) return;
+  if (state.profileDraft.favorite_artists.length >= 5) {
+    showToast("Puedes elegir un máximo de 5 artistas favoritos", true);
+    return;
+  }
+  const exists = state.profileDraft.favorite_artists.some(
+    (a) => a.toLowerCase() === val.toLowerCase()
+  );
+  if (exists) {
+    showToast("Ese artista ya está en tu lista");
+    return;
+  }
+  state.profileDraft.favorite_artists.push(val);
+  input.value = "";
+  renderProfileModalChips();
+}
+
+function openProfileModal(isOnboarding = false) {
+  state.isOnboardingModal = isOnboarding;
+  const p = state.config.profile || {};
+  state.profileDraft = {
+    configured: Boolean(p.configured),
+    name: p.name || "",
+    avatar: p.avatar || "",
+    favorite_genres: Array.isArray(p.favorite_genres) ? [...p.favorite_genres] : [],
+    favorite_artists: Array.isArray(p.favorite_artists) ? [...p.favorite_artists] : [],
+  };
+
+  dom["modal-profile-title"].textContent = isOnboarding
+    ? "Configura tu SpotiRust"
+    : "Mi Perfil y Gustos";
+  dom["modal-profile-subtitle"].textContent = isOnboarding
+    ? "Cuéntanos tu nombre y gustos musicales para personalizar tu pantalla de Inicio."
+    : "Edita tu nombre, avatar, géneros y hasta 5 artistas favoritos en cualquier momento.";
+  dom["profile-cancel-btn"].textContent = isOnboarding ? "Omitir por ahora" : "Cancelar";
+
+  dom["profile-name-input"].value = state.profileDraft.name;
+  dom["profile-avatar-input"].value = state.profileDraft.avatar;
+  dom["profile-custom-genre-input"].value = "";
+  dom["profile-artist-input"].value = "";
+
+  updateProfileAvatarPreview();
+  renderProfileModalChips();
+  dom["modal-profile"].classList.remove("hidden");
+  setTimeout(() => dom["profile-name-input"].focus(), 30);
+}
+
+async function closeProfileModal(skippedOnboarding = false) {
+  dom["modal-profile"].classList.add("hidden");
+  if (skippedOnboarding && state.isOnboardingModal && !state.config.profile.configured) {
+    state.config.profile.configured = true;
+    try {
+      await invoke("save_config", { config: state.config });
+    } catch {}
+    loadRecommendations(false);
+  }
+}
+
+async function saveProfileModal() {
+  if (!state.profileDraft) return;
+  const pendingArtist = dom["profile-artist-input"].value.trim();
+  if (pendingArtist && state.profileDraft.favorite_artists.length < 5) {
+    const exists = state.profileDraft.favorite_artists.some(
+      (a) => a.toLowerCase() === pendingArtist.toLowerCase()
+    );
+    if (!exists) state.profileDraft.favorite_artists.push(pendingArtist);
+  }
+
+  state.config.profile = {
+    configured: true,
+    name: dom["profile-name-input"].value.trim(),
+    avatar: dom["profile-avatar-input"].value.trim(),
+    favorite_genres: [...state.profileDraft.favorite_genres],
+    favorite_artists: state.profileDraft.favorite_artists.slice(0, 5),
+  };
+
+  try {
+    await invoke("save_config", { config: state.config });
+  } catch (err) {
+    showToast(`Error guardando perfil en config.json: ${err}`, true);
+    return;
+  }
+
+  renderProfileBadge();
+  dom["modal-profile"].classList.add("hidden");
+  if (state.currentView === "home") {
+    dom["home-greeting"].textContent = getGreeting();
+  }
+  showToast("Perfil y gustos guardados");
+  loadRecommendations(false);
+}
 
 /* ---------------- MODALS (PLAYLISTS) ---------------- */
 
@@ -1363,7 +2251,45 @@ function setupEvents() {
   dom["nav-search"].addEventListener("click", () => switchView("search"));
   dom["nav-customize"].addEventListener("click", () => switchView("customize"));
   dom["topbar-customize-btn"].addEventListener("click", () => switchView("customize"));
+  dom["topbar-profile-btn"].addEventListener("click", () => openProfileModal(false));
+  dom["btn-refresh-recs"].addEventListener("click", () => loadRecommendations(true));
   dom["home-go-search"].addEventListener("click", () => switchView("search"));
+
+  // Profile modal
+  dom["modal-profile-close"].addEventListener("click", () => closeProfileModal(true));
+  dom["profile-cancel-btn"].addEventListener("click", () => closeProfileModal(true));
+  dom["profile-save-btn"].addEventListener("click", saveProfileModal);
+  dom["profile-name-input"].addEventListener("input", updateProfileAvatarPreview);
+  dom["profile-avatar-input"].addEventListener("input", updateProfileAvatarPreview);
+  dom["profile-pick-avatar-btn"].addEventListener("click", async () => {
+    try {
+      const selected = await invoke("pick_background_image");
+      if (selected) {
+        dom["profile-avatar-input"].value = selected;
+        updateProfileAvatarPreview();
+      }
+    } catch (err) {
+      showToast(`No se pudo elegir imagen: ${err}`, true);
+    }
+  });
+  dom["profile-clear-avatar-btn"].addEventListener("click", () => {
+    dom["profile-avatar-input"].value = "";
+    updateProfileAvatarPreview();
+  });
+  dom["profile-add-genre-btn"].addEventListener("click", addCustomGenreToDraft);
+  dom["profile-custom-genre-input"].addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addCustomGenreToDraft();
+    }
+  });
+  dom["profile-add-artist-btn"].addEventListener("click", addArtistToDraft);
+  dom["profile-artist-input"].addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addArtistToDraft();
+    }
+  });
 
   // Search
   dom["search-input"].addEventListener("input", (e) => {
@@ -1474,26 +2400,37 @@ function setupEvents() {
   audio.addEventListener("play", () => {
     state.isPlaying = true;
     updatePlayerBarUI();
+    syncDiscordPresence(false);
   });
   audio.addEventListener("pause", () => {
     state.isPlaying = false;
     updatePlayerBarUI();
+    syncDiscordPresence(false);
   });
   audio.addEventListener("loadedmetadata", () => {
     const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
     dom["seek-slider"].max = dur || 100;
     dom["time-total"].textContent = formatSeconds(dur);
+    dom["immersive-seek-slider"].max = dur || 100;
+    dom["immersive-time-total"].textContent = formatSeconds(dur);
   });
   audio.addEventListener("timeupdate", () => {
     if (!state.isSeeking) {
       const cur = audio.currentTime || 0;
       const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
-      dom["time-current"].textContent = formatSeconds(cur);
-      dom["time-total"].textContent = dur > 0 ? formatSeconds(dur) : (getCurrentTrack()?.duration || "00:00");
+      const curFmt = formatSeconds(cur);
+      const totFmt = dur > 0 ? formatSeconds(dur) : (getCurrentTrack()?.duration || "00:00");
+      dom["time-current"].textContent = curFmt;
+      dom["time-total"].textContent = totFmt;
+      dom["immersive-time-current"].textContent = curFmt;
+      dom["immersive-time-total"].textContent = totFmt;
       if (dur > 0) {
         dom["seek-slider"].max = dur;
         dom["seek-slider"].value = cur;
         updateSliderFill(dom["seek-slider"], (cur / dur) * 100);
+        dom["immersive-seek-slider"].max = dur;
+        dom["immersive-seek-slider"].value = cur;
+        updateSliderFill(dom["immersive-seek-slider"], (cur / dur) * 100);
       }
     }
     maybePreloadNextTrack();
@@ -1515,19 +2452,65 @@ function setupEvents() {
   });
 
   // Interactive seek bar (exact second seek)
-  dom["seek-slider"].addEventListener("input", (e) => {
-    state.isSeeking = true;
-    const val = Number(e.target.value);
-    const max = Number(dom["seek-slider"].max) || 100;
-    dom["time-current"].textContent = formatSeconds(val);
-    updateSliderFill(dom["seek-slider"], (val / max) * 100);
-  });
-  dom["seek-slider"].addEventListener("change", (e) => {
-    const val = Number(e.target.value);
-    if (Number.isFinite(audio.duration) && audio.duration > 0) {
-      audio.currentTime = Math.max(0, Math.min(audio.duration, val));
+  const bindSeekSlider = (sliderEl, timeLabelEl) => {
+    sliderEl.addEventListener("input", (e) => {
+      state.isSeeking = true;
+      const val = Number(e.target.value);
+      const max = Number(sliderEl.max) || 100;
+      timeLabelEl.textContent = formatSeconds(val);
+      updateSliderFill(sliderEl, (val / max) * 100);
+    });
+    sliderEl.addEventListener("change", (e) => {
+      const val = Number(e.target.value);
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        audio.currentTime = Math.max(0, Math.min(audio.duration, val));
+      }
+      state.isSeeking = false;
+      syncDiscordPresence(false);
+    });
+  };
+  bindSeekSlider(dom["seek-slider"], dom["time-current"]);
+  bindSeekSlider(dom["immersive-seek-slider"], dom["immersive-time-current"]);
+
+  // Immersive Visualizer events
+  dom["btn-toggle-immersive"].addEventListener("click", toggleImmersiveMode);
+  dom["player-cover-wrap"].addEventListener("click", openImmersiveMode);
+  dom["immersive-close-btn"].addEventListener("click", closeImmersiveMode);
+  dom["immersive-fullscreen-btn"].addEventListener("click", () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    } else {
+      dom["immersive-overlay"].requestFullscreen?.().catch(() => {});
     }
-    state.isSeeking = false;
+  });
+  dom["immersive-play-pause"].addEventListener("click", togglePlayPause);
+  dom["immersive-next-btn"].addEventListener("click", () => playNext(false));
+  dom["immersive-prev-btn"].addEventListener("click", playPrev);
+  dom["immersive-like-btn"].addEventListener("click", () => {
+    const cur = getCurrentTrack();
+    if (cur) toggleLikeTrack(cur);
+  });
+  document.querySelectorAll(".viz-mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => setVisualizerMode(btn.dataset.vizMode));
+  });
+  window.addEventListener("resize", resizeImmersiveCanvas);
+
+  // Discord Rich Presence settings
+  dom["discord-rpc-toggle"].addEventListener("change", (e) => {
+    state.config.discord_rpc_enabled = e.target.checked;
+    persistConfigDebounced();
+    syncDiscordPresence(true);
+  });
+  dom["discord-client-id-input"].addEventListener("input", (e) => {
+    state.config.discord_client_id = e.target.value.trim();
+    persistConfigDebounced();
+  });
+  dom["discord-rpc-test-btn"].addEventListener("click", () => {
+    state.config.discord_client_id = dom["discord-client-id-input"].value.trim();
+    state.config.discord_rpc_enabled = true;
+    dom["discord-rpc-toggle"].checked = true;
+    persistConfigDebounced();
+    syncDiscordPresence(true);
   });
 
   // Volume & Mute
@@ -1547,9 +2530,25 @@ function setupEvents() {
     persistConfigDebounced();
   });
 
+  dom["player-like-btn"].addEventListener("click", () => {
+    const cur = getCurrentTrack();
+    if (cur) toggleLikeTrack(cur);
+  });
+
   dom["player-add-playlist-btn"].addEventListener("click", () => {
     const cur = getCurrentTrack();
     if (cur) openAddToPlaylistModal(cur);
+  });
+
+  dom["btn-toggle-radio"].addEventListener("click", () => {
+    state.config.autoplay_radio = !state.config.autoplay_radio;
+    updatePlayerBarUI();
+    persistConfigDebounced();
+    showToast(
+      state.config.autoplay_radio
+        ? "Radio automática activada"
+        : "Radio automática desactivada"
+    );
   });
 
   // Live Customization controls
@@ -1612,15 +2611,23 @@ function setupEvents() {
     if (e.code === "Space") {
       e.preventDefault();
       togglePlayPause();
+    } else if (e.code === "KeyF") {
+      e.preventDefault();
+      toggleImmersiveMode();
+    } else if (e.code === "Escape" && state.immersiveOpen) {
+      e.preventDefault();
+      closeImmersiveMode();
     } else if (e.code === "ArrowLeft") {
       if (getCurrentTrack() && Number.isFinite(audio.duration)) {
         e.preventDefault();
         audio.currentTime = Math.max(0, audio.currentTime - 5);
+        syncDiscordPresence(false);
       }
     } else if (e.code === "ArrowRight") {
       if (getCurrentTrack() && Number.isFinite(audio.duration)) {
         e.preventDefault();
         audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
+        syncDiscordPresence(false);
       }
     }
   });
@@ -1637,20 +2644,40 @@ async function init() {
       invoke("load_config"),
       invoke("load_library"),
     ]);
-    if (cfg) state.config = { ...state.config, ...cfg };
+    if (cfg) {
+      state.config = {
+        ...state.config,
+        ...cfg,
+        profile: {
+          ...state.config.profile,
+          ...(cfg.profile || {}),
+        },
+      };
+    }
     if (lib) {
       state.library = {
         playlists: Array.isArray(lib.playlists) ? lib.playlists : [],
         history: Array.isArray(lib.history) ? lib.history : [],
+        recommendations_cache: lib.recommendations_cache || null,
       };
+      if (Array.isArray(lib.recommendations_cache?.sections)) {
+        state.recommendations = lib.recommendations_cache.sections;
+      }
     }
   } catch (err) {
     showToast(`Error cargando datos locales: ${err}`, true);
   }
 
   applyThemeConfig(state.config);
+  renderProfileBadge();
   updatePlayerBarUI();
   switchView("home");
+
+  if (!state.config.profile?.configured) {
+    openProfileModal(true);
+  } else {
+    loadRecommendations(false);
+  }
 }
 
 window.addEventListener("DOMContentLoaded", init);
