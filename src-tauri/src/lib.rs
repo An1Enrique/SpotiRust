@@ -36,20 +36,24 @@ use models::{
     ImportedPlaylist, LibraryData, LyricsResult, RecommendationsCache, RepairReport, Track,
     UpdateCheckResult, UserProfile,
 };
-use music_provider::{provider_resolve_stream_url, provider_search_tracks};
+use music_provider::{
+    provider_match_spotify_track, provider_resolve_stream_url, provider_search_tracks,
+};
 use recommendations::{fetch_radio_tracks, get_or_refresh_recommendations};
 use repair::run_repair_and_diagnostics;
 use spotify::import_spotify_url;
 #[cfg(desktop)]
 use spotify::import_playlist_file;
 use storage::{
-    config_path, exe_dir, library_path, load_or_init_config, load_or_init_library,
+    config_path, data_dir, library_path, load_or_init_config, load_or_init_library,
     save_config_file, save_library_file,
 };
+#[cfg(not(desktop))]
+use storage::init_data_dir;
 use updater::{check_for_updates, current_app_version, install_portable_update};
 use ytdlp::{
-    import_youtube_playlist, invalidate_stream_cache_entry, is_valid_video_id,
-    match_spotify_track_on_youtube, resolve_ytdlp_path, spawn_preload, CachedStream,
+    import_youtube_playlist, invalidate_stream_cache_entry, is_valid_video_id, resolve_ytdlp_path,
+    spawn_preload, CachedStream,
 };
 #[cfg(desktop)]
 use ytdlp::run_self_update;
@@ -284,7 +288,7 @@ async fn import_backup() -> Result<Option<FullBackupData>, String> {
 
 #[tauri::command]
 async fn resolve_spotify_track(title: String, artist: String) -> Result<Track, String> {
-    match_spotify_track_on_youtube(&title, &artist).await
+    provider_match_spotify_track(&title, &artist).await
 }
 
 #[tauri::command]
@@ -400,7 +404,7 @@ async fn get_app_paths() -> Result<AppPathsInfo, String> {
 
     Ok(AppPathsInfo {
         version: current_app_version().to_string(),
-        exe_dir: exe_dir().to_string_lossy().to_string(),
+        exe_dir: data_dir().to_string_lossy().to_string(),
         ytdlp_path: ytdlp,
         config_path: config_path().to_string_lossy().to_string(),
         library_path: library_path().to_string_lossy().to_string(),
@@ -468,6 +472,14 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .manage(AppState::default())
         .setup(|app| {
+            #[cfg(not(desktop))]
+            {
+                if let Ok(dir) = app.path().app_data_dir() {
+                    let _ = std::fs::create_dir_all(&dir);
+                    init_data_dir(dir);
+                }
+            }
+
             let state = app.state::<AppState>();
             let stream_cache = Arc::clone(&state.stream_cache);
             let proxy_port = Arc::clone(&state.audio_proxy_port);

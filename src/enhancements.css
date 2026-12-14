@@ -265,3 +265,16 @@
     color: var(--accent);
   }
 }
+
+/* Mobile safe-area insets (notch / status bar / Android & iOS gesture bar) */
+@supports (padding-top: env(safe-area-inset-top)) {
+  body {
+    padding-top: env(safe-area-inset-top);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  #mobile-bottom-nav {
+    padding-bottom: env(safe-area-inset-bottom);
+    height: calc(54px + env(safe-area-inset-bottom));
+  }
+}

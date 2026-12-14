@@ -4,12 +4,12 @@ use tokio::sync::{Mutex, RwLock};
 
 use crate::lyrics::check_lyrics_connectivity;
 use crate::models::{RecommendationsCache, RepairReport, RepairStepResult};
+use crate::music_provider::{provider_resolve_stream_url, provider_search_limit};
 use crate::spotify::check_spotify_connectivity;
 use crate::storage::{load_or_init_library, save_library_file};
-use crate::ytdlp::{
-    clear_stream_cache, resolve_stream_url_cached, search_ytdlp_limit, update_or_reinstall_ytdlp,
-    CachedStream,
-};
+use crate::ytdlp::{clear_stream_cache, CachedStream};
+#[cfg(desktop)]
+use crate::ytdlp::update_or_reinstall_ytdlp;
 
 /// Runs a friendly, step-by-step repair and health check when YouTube or Spotify breaks playback.
 pub async fn run_repair_and_diagnostics(
@@ -39,27 +39,40 @@ pub async fn run_repair_and_diagnostics(
         ),
     });
 
-    // Step 2: Update or reinstall yt-dlp music engine
-    match update_or_reinstall_ytdlp(use_nightly_engine).await {
-        Ok(msg) => steps.push(RepairStepResult {
+    // Step 2: Update or reinstall yt-dlp music engine (Desktop only)
+    #[cfg(desktop)]
+    {
+        match update_or_reinstall_ytdlp(use_nightly_engine).await {
+            Ok(msg) => steps.push(RepairStepResult {
+                id: "update_engine".to_string(),
+                title: "Actualizar motor de música".to_string(),
+                ok: true,
+                detail: msg,
+            }),
+            Err(err) => steps.push(RepairStepResult {
+                id: "update_engine".to_string(),
+                title: "Actualizar motor de música".to_string(),
+                ok: false,
+                detail: err,
+            }),
+        }
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = use_nightly_engine;
+        steps.push(RepairStepResult {
             id: "update_engine".to_string(),
-            title: "Actualizar motor de música".to_string(),
+            title: "Motor de música integrado".to_string(),
             ok: true,
-            detail: msg,
-        }),
-        Err(err) => steps.push(RepairStepResult {
-            id: "update_engine".to_string(),
-            title: "Actualizar motor de música".to_string(),
-            ok: false,
-            detail: err,
-        }),
+            detail: "En móvil el motor de música está integrado y no necesita descargas externas.".to_string(),
+        });
     }
 
     // Step 3: Verify YouTube search + audio stream resolution
-    let yt_step = match search_ytdlp_limit("Daft Punk Instant Crush official audio", 1).await {
+    let yt_step = match provider_search_limit("Daft Punk Instant Crush official audio", 1).await {
         Ok(tracks) => {
             if let Some(first) = tracks.first() {
-                match resolve_stream_url_cached(&first.id, stream_cache).await {
+                match provider_resolve_stream_url(&first.id, stream_cache).await {
                     Ok(_) => RepairStepResult {
                         id: "check_youtube".to_string(),
                         title: "Comprobar reproducción de música".to_string(),
@@ -71,7 +84,7 @@ pub async fn run_repair_and_diagnostics(
                         title: "Comprobar reproducción de música".to_string(),
                         ok: false,
                         detail: format!(
-                            "La búsqueda funciona, pero YouTube bloqueó el audio. Prueba activar el modo experimental si el problema sigue. ({e})"
+                            "La búsqueda funciona, pero el audio no cargó en este momento. ({e})"
                         ),
                     },
                 }
@@ -80,7 +93,7 @@ pub async fn run_repair_and_diagnostics(
                     id: "check_youtube".to_string(),
                     title: "Comprobar reproducción de música".to_string(),
                     ok: false,
-                    detail: "No llegaron resultados de prueba desde YouTube. Revisa tu conexión a internet.".to_string(),
+                    detail: "No llegaron resultados de prueba. Revisa tu conexión a internet.".to_string(),
                 }
             }
         }

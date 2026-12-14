@@ -6,8 +6,8 @@ use tokio::sync::{Mutex, RwLock};
 use crate::models::{
     LibraryData, RecommendationSection, RecommendationsCache, Track, UserProfile,
 };
+use crate::music_provider::provider_search_limit as search_ytdlp_limit;
 use crate::storage::{load_or_init_library, save_library_file};
-use crate::ytdlp::search_ytdlp_limit;
 
 pub const RECOMMENDATIONS_TTL_SECS: u64 = 6 * 3600;
 const MIN_SINGLE_TRACK_SECS: u64 = 60;
