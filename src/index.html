@@ -383,7 +383,7 @@
           </div>
 
           <!-- Discord Rich Presence -->
-          <div class="theme-card rounded-xl p-5 space-y-4 border border-white/10">
+          <div class="theme-card rounded-xl p-5 space-y-3 border border-white/10">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="flex items-center gap-3">
                 <span class="w-9 h-9 rounded-lg bg-[#5865F2]/20 border border-[#5865F2]/40 text-[#7289DA] flex items-center justify-center shrink-0">
@@ -393,7 +393,7 @@
                 </span>
                 <div>
                   <h2 class="text-base font-bold">Mostrar en Discord</h2>
-                  <p class="text-xs text-zinc-400">Enseña en tu perfil de Discord qué canción estás escuchando</p>
+                  <p class="text-xs text-zinc-400">Enseña automáticamente en tu perfil de Discord qué canción estás escuchando</p>
                 </div>
               </div>
 
@@ -403,21 +403,11 @@
               </label>
             </div>
 
-            <div class="flex flex-col sm:flex-row gap-2.5">
-              <input
-                id="discord-client-id-input"
-                type="text"
-                placeholder="ID de aplicación de Discord (ej. 1234567890123456789)"
-                class="flex-1 bg-black/40 border border-white/15 rounded-lg px-3.5 py-2 text-sm text-white font-mono placeholder-zinc-500 outline-none focus:border-[var(--accent)]"
-              />
-              <button id="discord-rpc-test-btn" type="button" class="px-4 py-2 rounded-lg bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-bold shrink-0 transition cursor-pointer">
-                Conectar / Probar
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
+              <span id="discord-rpc-status" class="px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-zinc-300 font-medium">Listo para conectar</span>
+              <button id="discord-rpc-test-btn" type="button" class="px-3.5 py-1.5 rounded-full bg-[#5865F2] hover:bg-[#4752C4] text-white text-xs font-bold shrink-0 transition cursor-pointer">
+                Reconectar / Probar
               </button>
-            </div>
-
-            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span class="text-zinc-400">Crea una app llamada <strong>SpotiRust</strong> en <code>discord.com/developers/applications</code> y pega aquí su ID.</span>
-              <span id="discord-rpc-status" class="px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-zinc-300 font-medium">Sin configurar</span>
             </div>
           </div>
 

@@ -161,16 +161,16 @@ fn build_activity_json(p: &PresencePayload) -> serde_json::Value {
     activity
 }
 
+pub const DEFAULT_DISCORD_CLIENT_ID: &str = "1580337224648626310";
+
 impl DiscordRpcManager {
     pub fn update_sync(&self, payload: PresencePayload) -> DiscordStatus {
-        let cid = payload.client_id.trim().to_string();
-        if cid.is_empty() {
-            self.clear_sync();
-            return DiscordStatus {
-                connected: false,
-                message: "Configura tu Discord Application ID en Personalizar Tema".to_string(),
-            };
-        }
+        let trimmed = payload.client_id.trim();
+        let cid = if trimmed.is_empty() {
+            DEFAULT_DISCORD_CLIENT_ID.to_string()
+        } else {
+            trimmed.to_string()
+        };
 
         let mut guard = match self.inner.lock() {
             Ok(g) => g,

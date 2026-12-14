@@ -770,22 +770,11 @@ export async function syncDiscordPresence(showFeedback = false) {
     return;
   }
 
-  const clientId = (state.config.discord_client_id || "").trim();
-  if (!clientId) {
-    const st = {
-      connected: false,
-      message: "Añade tu ID de aplicación de Discord para activarlo",
-    };
-    setDiscordStatusBadge(st);
-    if (showFeedback) showToast(st.message, true);
-    return;
-  }
-
   const current = getCurrentTrack();
   const audio = dom["audio-player"];
   const payload = current
     ? {
-        client_id: clientId,
+        client_id: "",
         title: current.title,
         artist: current.artist,
         thumbnail: current.thumbnail || "",
@@ -799,7 +788,7 @@ export async function syncDiscordPresence(showFeedback = false) {
         is_playing: state.isPlaying,
       }
     : {
-        client_id: clientId,
+        client_id: "",
         title: "Explorando música",
         artist: "SpotiRust",
         thumbnail: "",
