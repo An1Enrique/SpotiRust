@@ -5,7 +5,7 @@ use tokio::fs;
 use tokio::sync::Mutex;
 
 use crate::models::{AppConfig, CloudAccountStatus, CloudAuthResult, CloudSyncData, LibraryData};
-use crate::storage::exe_dir;
+use crate::storage::data_dir;
 
 const SUPABASE_URL: &str = "https://oqzvwjfffijgdrfoipki.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY: &str = "sb_publishable_ahJ5q_KtAgMP5zAc-Rn2XQ_xaAl5604";
@@ -27,7 +27,7 @@ fn now_unix_secs() -> u64 {
 }
 
 pub fn session_path() -> PathBuf {
-    exe_dir().join("session.json")
+    data_dir().join("session.json")
 }
 
 fn build_client() -> Result<reqwest::Client, String> {

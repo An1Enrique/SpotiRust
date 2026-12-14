@@ -1,10 +1,19 @@
 use std::path::PathBuf;
+use std::sync::OnceLock;
 use tokio::fs;
 use tokio::sync::Mutex;
 
 use crate::models::{AppConfig, LibraryData, Playlist, LIKED_PLAYLIST_ID, LIKED_PLAYLIST_NAME};
 
-/// Returns the directory containing the running executable for 100% portable storage.
+static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Initializes the writable data directory (called once on startup in `lib.rs`).
+/// On desktop this stays `exe_dir()` for 100% portability; on mobile it uses `app_data_dir()`.
+pub fn init_data_dir(dir: PathBuf) {
+    let _ = DATA_DIR.set(dir);
+}
+
+/// Returns the directory containing the running executable for 100% portable desktop storage.
 pub fn exe_dir() -> PathBuf {
     std::env::current_exe()
         .ok()
@@ -12,12 +21,17 @@ pub fn exe_dir() -> PathBuf {
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
 }
 
+/// Returns the active writable data directory (`exe_dir()` on desktop, `app_data_dir()` on mobile).
+pub fn data_dir() -> PathBuf {
+    DATA_DIR.get().cloned().unwrap_or_else(exe_dir)
+}
+
 pub fn config_path() -> PathBuf {
-    exe_dir().join("config.json")
+    data_dir().join("config.json")
 }
 
 pub fn library_path() -> PathBuf {
-    exe_dir().join("library.json")
+    data_dir().join("library.json")
 }
 
 async fn write_json_atomic<T: serde::Serialize>(

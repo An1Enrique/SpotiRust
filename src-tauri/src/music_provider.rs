@@ -200,6 +200,44 @@ pub async fn provider_search_tracks(query: &str) -> Result<Vec<Track>, String> {
     }
 }
 
+/// Unified MusicProvider limited search used by Recommendations and Radio Autoplay.
+pub async fn provider_search_limit(query: &str, limit: usize) -> Result<Vec<Track>, String> {
+    #[cfg(desktop)]
+    {
+        match crate::ytdlp::search_ytdlp_limit(query, limit).await {
+            Ok(tracks) if !tracks.is_empty() => Ok(tracks),
+            _ => {
+                let mut http_tracks = search_tracks_http(query).await?;
+                http_tracks.truncate(limit);
+                Ok(http_tracks)
+            }
+        }
+    }
+    #[cfg(not(desktop))]
+    {
+        let mut http_tracks = search_tracks_http(query).await?;
+        http_tracks.truncate(limit);
+        Ok(http_tracks)
+    }
+}
+
+/// Unified MusicProvider matcher for imported Spotify / CSV tracks (works on Desktop & Mobile).
+pub async fn provider_match_spotify_track(title: &str, artist: &str) -> Result<Track, String> {
+    #[cfg(desktop)]
+    {
+        if let Ok(t) = crate::ytdlp::match_spotify_track_on_youtube(title, artist).await {
+            return Ok(t);
+        }
+    }
+
+    let query = format!("{artist} - {title}");
+    let results = search_tracks_http(&query).await?;
+    results
+        .into_iter()
+        .next()
+        .ok_or_else(|| format!("No se encontró \"{title}\" para reproducir"))
+}
+
 /// Unified MusicProvider stream resolver: uses `yt-dlp` on desktop with pure-HTTP fallback,
 /// and pure-HTTP directly on mobile (Android/iOS).
 pub async fn provider_resolve_stream_url(
