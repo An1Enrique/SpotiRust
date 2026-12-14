@@ -96,12 +96,14 @@ async fn get_stream_url(
         return Err("Identificador de canción no válido".to_string());
     }
     let direct_url = provider_resolve_stream_url(&video_id, &state.stream_cache).await?;
-    let port = state.audio_proxy_port.load(Ordering::Relaxed);
-    if port > 0 {
-        Ok(format!("http://127.0.0.1:{port}/stream/{video_id}"))
-    } else {
-        Ok(direct_url)
+    #[cfg(desktop)]
+    {
+        let port = state.audio_proxy_port.load(Ordering::Relaxed);
+        if port > 0 {
+            return Ok(format!("http://127.0.0.1:{port}/stream/{video_id}"));
+        }
     }
+    Ok(direct_url)
 }
 
 #[tauri::command]
