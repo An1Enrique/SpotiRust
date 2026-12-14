@@ -162,6 +162,13 @@ export const state = {
   isCheckingUpdate: false,
   isInstallingUpdate: false,
   isRunningRepair: false,
+  cloud: {
+    signedIn: false,
+    email: "",
+    isSyncing: false,
+    lastSyncedLabel: "",
+    modalTab: "signin",
+  },
 };
 
 export const dom = {};
@@ -181,6 +188,8 @@ export function cacheDom() {
     "topbar-search-wrap",
     "search-input",
     "search-clear-btn",
+    "topbar-account-btn",
+    "topbar-account-label",
     "topbar-update-btn",
     "topbar-customize-btn",
     "topbar-profile-btn",
@@ -353,6 +362,31 @@ export function cacheDom() {
     "modal-confirm-message",
     "modal-confirm-cancel",
     "modal-confirm-ok",
+    "cloud-signed-out-box",
+    "cloud-signed-in-box",
+    "cloud-account-email",
+    "cloud-last-sync-text",
+    "btn-cloud-open-login",
+    "btn-cloud-open-signup",
+    "btn-cloud-sync-now",
+    "btn-cloud-signout",
+    "modal-account",
+    "modal-account-close",
+    "account-auth-form",
+    "account-tab-signin",
+    "account-tab-signup",
+    "account-email-input",
+    "account-password-input",
+    "account-password-hint",
+    "account-error-msg",
+    "account-forgot-btn",
+    "account-submit-btn",
+    "account-submit-text",
+    "account-submit-spinner",
+    "account-signedin-panel",
+    "account-modal-email",
+    "account-modal-sync-btn",
+    "account-modal-signout-btn",
     "toast-container",
   ];
   for (const id of ids) {
@@ -443,17 +477,25 @@ export function resolveBackgroundUrl(raw) {
   return convertFileSrc(trimmed);
 }
 
+let onLocalDataSaved = null;
+
+export function registerLocalSaveHook(fn) {
+  onLocalDataSaved = fn;
+}
+
 export const persistConfigDebounced = debounce(async () => {
   try {
     await invoke("save_config", { config: state.config });
+    if (typeof onLocalDataSaved === "function") onLocalDataSaved();
   } catch (err) {
     showToast(`No se pudo guardar tu configuración: ${err}`, true);
   }
 }, 250);
 
-export async function saveLibraryNow() {
+export async function saveLibraryNow({ skipCloudPush = false } = {}) {
   try {
     await invoke("save_library", { library: state.library });
+    if (!skipCloudPush && typeof onLocalDataSaved === "function") onLocalDataSaved();
   } catch (err) {
     showToast(`No se pudo guardar tu biblioteca: ${err}`, true);
   }

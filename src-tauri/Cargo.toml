@@ -1,6 +1,6 @@
 [package]
 name = "spotirust"
-version = "0.3.1"
+version = "0.4.0"
 description = "SpotiRust - Portable Spotify-clone streaming desktop client"
 authors = ["SpotiRust"]
 edition = "2021"

@@ -115,6 +115,13 @@
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
+          <button id="topbar-account-btn" title="Cuenta y sincronización en la nube" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 text-xs font-semibold text-zinc-200 transition cursor-pointer">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span id="topbar-account-label">Iniciar sesión</span>
+          </button>
+
           <button id="topbar-update-btn" title="Hay una nueva versión disponible" class="hidden px-3 py-1.5 rounded-full accent-bg text-xs font-bold update-pill-pulse transition cursor-pointer">
             ↑ Nueva versión
           </button>
@@ -246,12 +253,48 @@
             <p class="text-sm text-zinc-400 mt-1">Todo se guarda automáticamente en la carpeta de la aplicación para que puedas llevarla contigo a cualquier PC.</p>
           </div>
 
+          <!-- Cuenta y Sincronización en la Nube -->
+          <div class="theme-card rounded-xl p-5 space-y-3 border border-white/10">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base font-bold">Cuenta y sincronización en la nube</h2>
+                <p class="text-xs text-zinc-400 mt-0.5">Opcional: guarda tus playlists, Me Gusta y preferencias en la nube para usarlos en cualquier ordenador o móvil.</p>
+              </div>
+            </div>
+
+            <div id="cloud-signed-out-box" class="flex flex-wrap items-center gap-2 pt-1">
+              <button id="btn-cloud-open-login" type="button" class="px-4 py-2 rounded-full accent-bg text-xs font-bold transition cursor-pointer">
+                Iniciar sesión
+              </button>
+              <button id="btn-cloud-open-signup" type="button" class="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition cursor-pointer">
+                Crear cuenta gratis
+              </button>
+            </div>
+
+            <div id="cloud-signed-in-box" class="hidden flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div class="space-y-0.5">
+                <div class="text-xs font-semibold text-emerald-300">
+                  Conectado como <span id="cloud-account-email" class="text-white"></span>
+                </div>
+                <div id="cloud-last-sync-text" class="text-[11px] text-zinc-400">Sincronización automática activada</div>
+              </div>
+              <div class="flex items-center gap-2">
+                <button id="btn-cloud-sync-now" type="button" class="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition cursor-pointer">
+                  Sincronizar ahora
+                </button>
+                <button id="btn-cloud-signout" type="button" class="px-3.5 py-1.5 rounded-full bg-red-500/15 hover:bg-red-500/30 text-red-300 text-xs font-semibold transition cursor-pointer">
+                  Cerrar sesión
+                </button>
+              </div>
+            </div>
+          </div>
+
           <!-- Actualizaciones de la App -->
           <div class="theme-card rounded-xl p-5 space-y-3 border border-white/10">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 class="text-base font-bold">Actualizaciones de SpotiRust</h2>
-                <p id="app-version-label" class="text-xs text-zinc-400 mt-0.5">Versión actual: v0.3.1</p>
+                <p id="app-version-label" class="text-xs text-zinc-400 mt-0.5">Versión actual: v0.4.0</p>
               </div>
               <div class="flex items-center gap-2">
                 <button id="btn-check-update" type="button" class="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition cursor-pointer">
@@ -755,6 +798,75 @@
       <div class="flex justify-end gap-2 pt-2">
         <button id="modal-confirm-cancel" type="button" class="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-sm font-semibold cursor-pointer">Cancelar</button>
         <button id="modal-confirm-ok" type="button" class="px-5 py-2 rounded-full bg-red-500 hover:bg-red-600 text-white text-sm font-bold cursor-pointer">Eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CLOUD ACCOUNT (SIGN IN / SIGN UP / SYNC) -->
+  <div id="modal-account" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="theme-card border border-white/15 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold leading-tight">Tu cuenta de SpotiRust</h3>
+          <p class="text-xs text-zinc-400 mt-0.5">Sincroniza tus playlists y gustos entre todos tus dispositivos.</p>
+        </div>
+        <button id="modal-account-close" title="Cerrar" class="p-1.5 rounded-full hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 6 6 18M6 6l12 12" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Auth Form (when signed out) -->
+      <div id="account-auth-form" class="space-y-4">
+        <div class="flex gap-2">
+          <button id="account-tab-signin" type="button" class="tab-btn active flex-1">Iniciar sesión</button>
+          <button id="account-tab-signup" type="button" class="tab-btn flex-1">Crear cuenta gratis</button>
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <label for="account-email-input" class="block text-xs font-semibold text-zinc-300 mb-1">Correo electrónico</label>
+            <input id="account-email-input" type="email" placeholder="tu@correo.com" class="w-full bg-black/40 border border-white/15 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-[var(--accent)]" />
+          </div>
+          <div>
+            <label for="account-password-input" class="block text-xs font-semibold text-zinc-300 mb-1">Contraseña</label>
+            <input id="account-password-input" type="password" placeholder="••••••••" class="w-full bg-black/40 border border-white/15 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-[var(--accent)]" />
+            <p id="account-password-hint" class="hidden text-[11px] text-zinc-400 mt-1">Usa al menos 6 caracteres.</p>
+          </div>
+        </div>
+
+        <div id="account-error-msg" class="hidden text-xs text-red-300 bg-red-950/60 border border-red-500/30 rounded-lg px-3 py-2"></div>
+
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <button id="account-forgot-btn" type="button" class="text-xs text-zinc-400 hover:text-white underline cursor-pointer">
+            ¿Olvidaste tu contraseña?
+          </button>
+          <button id="account-submit-btn" type="button" class="ml-auto px-5 py-2 rounded-full accent-bg text-sm font-bold flex items-center gap-2 cursor-pointer">
+            <span id="account-submit-text">Entrar</span>
+            <svg id="account-submit-spinner" class="hidden w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <circle cx="12" cy="12" r="9" class="opacity-25"/>
+              <path d="M21 12a9 9 0 0 0-9-9" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Signed-in Panel -->
+      <div id="account-signedin-panel" class="hidden space-y-4">
+        <div class="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 space-y-1">
+          <div class="text-xs font-bold text-emerald-300">Sincronización en la nube activa</div>
+          <div class="text-sm font-semibold text-white truncate" id="account-modal-email"></div>
+          <div class="text-xs text-zinc-300">Tus playlists, Me Gusta y preferencias se guardan automáticamente en tu cuenta.</div>
+        </div>
+        <div class="flex items-center justify-end gap-2">
+          <button id="account-modal-sync-btn" type="button" class="px-4 py-2 rounded-full accent-bg text-xs font-bold cursor-pointer">
+            Sincronizar ahora
+          </button>
+          <button id="account-modal-signout-btn" type="button" class="px-4 py-2 rounded-full bg-red-500/15 hover:bg-red-500/30 text-red-300 text-xs font-semibold cursor-pointer">
+            Cerrar sesión
+          </button>
+        </div>
       </div>
     </div>
   </div>

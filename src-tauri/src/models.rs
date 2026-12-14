@@ -166,3 +166,28 @@ pub struct RepairReport {
     pub summary: String,
     pub steps: Vec<RepairStepResult>,
 }
+
+/// Current signed-in cloud account status.
+#[derive(Debug, Clone, Serialize)]
+pub struct CloudAccountStatus {
+    pub signed_in: bool,
+    pub email: Option<String>,
+    pub user_id: Option<String>,
+}
+
+/// Result of a sign-in or sign-up operation.
+#[derive(Debug, Clone, Serialize)]
+pub struct CloudAuthResult {
+    pub signed_in: bool,
+    pub needs_email_confirmation: bool,
+    pub email: Option<String>,
+    pub message: String,
+}
+
+/// Synced config & library payload downloaded from the cloud.
+#[derive(Debug, Clone, Serialize)]
+pub struct CloudSyncData {
+    pub config: Option<AppConfig>,
+    pub library: Option<LibraryData>,
+    pub updated_at: Option<String>,
+}
