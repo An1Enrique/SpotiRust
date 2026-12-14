@@ -5,7 +5,8 @@
   "description": "SpotiRust - Portable Windows Spotify-clone streaming desktop app built with Rust + Tauri v2",
   "scripts": {
     "build:css": "npx @tailwindcss/cli -i ./src/input.css -o ./src/styles.css --minify",
-    "watch:css": "npx @tailwindcss/cli -i ./src/input.css -o ./src/styles.css --watch"
+    "watch:css": "npx @tailwindcss/cli -i ./src/input.css -o ./src/styles.css --watch",
+    "tauri": "npx --yes @tauri-apps/cli@2"
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.1.0",
