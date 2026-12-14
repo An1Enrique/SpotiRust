@@ -25,7 +25,7 @@ Permite buscar y reproducir música en **streaming directo en RAM sin descargar 
 
 Ve al apartado **[Releases](https://github.com/An1Enrique/SpotiRust/releases)** de este repositorio para descargar la versión lista para usar:
 
-1. Descarga el archivo **`SpotiRust-v1.0.0-Windows-Portable.zip`** desde la última Release.
+1. Descarga el archivo **`SpotiRust-v1.0.1-Windows-Portable.zip`** desde la última Release.
 2. Descomprime el ZIP en cualquier carpeta (incluso un USB).
 3. Ejecuta **`spotirust.exe`** (asegúrate de mantener `yt-dlp.exe` en la misma carpeta).
 
