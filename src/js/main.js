@@ -457,12 +457,7 @@ function setupEvents() {
     persistConfigDebounced();
     syncDiscordPresence(true);
   });
-  dom["discord-client-id-input"].addEventListener("input", (e) => {
-    state.config.discord_client_id = e.target.value.trim();
-    persistConfigDebounced();
-  });
   dom["discord-rpc-test-btn"].addEventListener("click", () => {
-    state.config.discord_client_id = dom["discord-client-id-input"].value.trim();
     state.config.discord_rpc_enabled = true;
     dom["discord-rpc-toggle"].checked = true;
     persistConfigDebounced();

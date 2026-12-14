@@ -230,7 +230,6 @@ export function cacheDom() {
     "eq-reset-btn",
     "tray-minimize-toggle",
     "discord-rpc-toggle",
-    "discord-client-id-input",
     "discord-rpc-test-btn",
     "discord-rpc-status",
     "app-version-label",

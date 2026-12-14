@@ -71,12 +71,6 @@ export function applyThemeConfig(cfg) {
   if (dom["discord-rpc-toggle"]) {
     dom["discord-rpc-toggle"].checked = Boolean(cfg.discord_rpc_enabled);
   }
-  if (
-    dom["discord-client-id-input"] &&
-    document.activeElement !== dom["discord-client-id-input"]
-  ) {
-    dom["discord-client-id-input"].value = cfg.discord_client_id || "";
-  }
 
   renderThemePresets();
   renderEqualizerControls();
