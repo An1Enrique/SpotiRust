@@ -27,6 +27,16 @@ pub struct Playlist {
     pub is_system: bool,
 }
 
+/// Result returned when importing a playlist from Spotify, YouTube, or a local file (CSV/M3U).
+#[derive(Debug, Clone, Serialize)]
+pub struct ImportedPlaylist {
+    pub name: String,
+    pub cover: String,
+    pub tracks: Vec<Track>,
+    pub source: String,
+    pub warning: Option<String>,
+}
+
 /// A single dynamic recommendation shelf shown on the Home feed.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecommendationSection {
@@ -52,6 +62,8 @@ pub struct LibraryData {
     #[serde(default)]
     pub history: Vec<Track>,
     #[serde(default)]
+    pub recent_searches: Vec<String>,
+    #[serde(default)]
     pub recommendations_cache: Option<RecommendationsCache>,
 }
 
@@ -66,7 +78,7 @@ pub struct UserProfile {
     pub favorite_artists: Vec<String>,
 }
 
-/// Visual, profile, and playback configuration persisted to `config.json` next to the executable.
+/// Visual, profile, audio, and playback configuration persisted to `config.json` next to the executable.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
@@ -78,6 +90,9 @@ pub struct AppConfig {
     pub volume: f32,
     pub muted: bool,
     pub autoplay_radio: bool,
+    pub minimize_to_tray: bool,
+    pub eq_preset: String,
+    pub eq_gains: [f32; 5],
     pub discord_rpc_enabled: bool,
     pub discord_client_id: String,
     pub profile: UserProfile,
@@ -94,6 +109,9 @@ impl Default for AppConfig {
             volume: 0.8,
             muted: false,
             autoplay_radio: true,
+            minimize_to_tray: true,
+            eq_preset: "flat".to_string(),
+            eq_gains: [0.0, 0.0, 0.0, 0.0, 0.0],
             discord_rpc_enabled: true,
             discord_client_id: String::new(),
             profile: UserProfile::default(),
@@ -104,8 +122,47 @@ impl Default for AppConfig {
 /// Diagnostic paths exposed to the UI so portability is transparent.
 #[derive(Debug, Clone, Serialize)]
 pub struct AppPathsInfo {
+    pub version: String,
     pub exe_dir: String,
     pub ytdlp_path: String,
     pub config_path: String,
     pub library_path: String,
+}
+
+/// Synchronized and plain lyrics result fetched from LRCLIB.
+#[derive(Debug, Clone, Serialize)]
+pub struct LyricsResult {
+    pub found: bool,
+    pub synced_lyrics: Option<String>,
+    pub plain_lyrics: Option<String>,
+    pub track_name: Option<String>,
+    pub artist_name: Option<String>,
+}
+
+/// Information about available GitHub Release updates.
+#[derive(Debug, Clone, Serialize)]
+pub struct UpdateCheckResult {
+    pub current_version: String,
+    pub latest_version: String,
+    pub has_update: bool,
+    pub release_notes: String,
+    pub download_url: Option<String>,
+    pub release_page_url: String,
+}
+
+/// Result of a single step inside the Repair & Diagnostics flow.
+#[derive(Debug, Clone, Serialize)]
+pub struct RepairStepResult {
+    pub id: String,
+    pub title: String,
+    pub ok: bool,
+    pub detail: String,
+}
+
+/// Full report returned by the Repair & Diagnostics assistant.
+#[derive(Debug, Clone, Serialize)]
+pub struct RepairReport {
+    pub overall_ok: bool,
+    pub summary: String,
+    pub steps: Vec<RepairStepResult>,
 }
