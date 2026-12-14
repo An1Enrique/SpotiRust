@@ -1,0 +1,99 @@
+name: Build Windows Portable & Android APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag de la release donde subir los archivos (ej. v1.0.0)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci && npm run build:css
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npx --yes @tauri-apps/cli@2 build --no-bundle
+      - name: Empaquetar ZIP portable de Windows
+        shell: pwsh
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          $stage = "release-win"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "src-tauri/target/release/spotirust.exe" "$stage/spotirust.exe"
+          Invoke-WebRequest -Uri "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile "$stage/yt-dlp.exe"
+          $name = if ($env:TAG) { "SpotiRust-$env:TAG-Windows-Portable.zip" } else { "SpotiRust-Windows-Portable.zip" }
+          Compress-Archive -Path "$stage/*" -DestinationPath $name -Force
+          "WIN_ZIP=$name" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "TAG=$env:TAG" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SpotiRust-Windows-Portable
+          path: ${{ env.WIN_ZIP }}
+      - name: Subir a la Release (si hay tag)
+        if: env.TAG != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$env:TAG" "$env:WIN_ZIP" --clobber
+
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci && npm run build:css
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Instalar NDK y targets Rust de Android
+        run: |
+          sdkmanager "ndk;27.0.12077973" "platforms;android-34" "build-tools;34.0.0"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> $GITHUB_ENV
+          rustup target add aarch64-linux-android armv7-linux-androideabi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Inicializar y compilar Android APK
+        run: |
+          npx --yes @tauri-apps/cli@2 android init --ci
+          npx --yes @tauri-apps/cli@2 android build --apk --target aarch64
+      - name: Renombrar APK
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
+          OUT="SpotiRust-${TAG:-android}-Android.apk"
+          cp "$APK" "$OUT"
+          echo "ANDROID_APK=$OUT" >> $GITHUB_ENV
+          echo "TAG=$TAG" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SpotiRust-Android-APK
+          path: ${{ env.ANDROID_APK }}
+      - name: Subir APK a la Release (si hay tag)
+        if: env.TAG != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$TAG" "$ANDROID_APK" --clobber
