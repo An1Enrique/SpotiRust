@@ -165,6 +165,7 @@ mod tests {
                 favorite_genres: vec!["Electrónica".to_string(), "Synthwave".to_string()],
                 favorite_artists: vec!["Daft Punk".to_string()],
             },
+            ..AppConfig::default()
         };
         write_json_atomic(&cfg_file, &cfg, &lock).await.unwrap();
         let read_cfg: AppConfig =
@@ -190,8 +191,7 @@ mod tests {
                 }],
                 is_system: false,
             }],
-            history: vec![],
-            recommendations_cache: None,
+            ..LibraryData::default()
         };
         assert!(ensure_liked_playlist(&mut lib));
         assert_eq!(lib.playlists[0].id, LIKED_PLAYLIST_ID);

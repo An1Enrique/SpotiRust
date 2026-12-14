@@ -1,0 +1,146 @@
+/* SpotiRust v0.3.0 UI Enhancements (works alongside compiled Tailwind styles.css) */
+
+.tab-btn {
+  padding: 0.45rem 0.9rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #a1a1aa;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: all 0.15s ease;
+  cursor: pointer;
+}
+
+.tab-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.tab-btn.active {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border-color: transparent;
+}
+
+/* Drag & Drop visual indicators */
+.dragging-row {
+  opacity: 0.4;
+}
+
+.drag-over-row {
+  box-shadow: inset 0 2px 0 0 var(--accent);
+  background: rgba(var(--accent-rgb), 0.12) !important;
+}
+
+/* Lyrics lines */
+.lyric-line {
+  padding: 0.45rem 0.75rem;
+  border-radius: 0.5rem;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.5);
+  transition: color 0.18s ease, transform 0.18s ease, background-color 0.18s ease;
+  cursor: pointer;
+}
+
+.lyric-line:hover {
+  color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.lyric-line.active {
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 1.08rem;
+  background: rgba(var(--accent-rgb), 0.16);
+}
+
+.immersive-lyric-line {
+  padding: 0.55rem 1rem;
+  border-radius: 0.75rem;
+  font-size: 1.15rem;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.42);
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.immersive-lyric-line:hover {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.immersive-lyric-line.active {
+  color: #ffffff;
+  font-size: 1.45rem;
+  font-weight: 800;
+  text-shadow: 0 2px 18px rgba(var(--accent-rgb), 0.65);
+}
+
+/* Equalizer vertical sliders */
+.eq-band-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  flex: 1;
+}
+
+.eq-slider-vertical {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  max-width: 120px;
+  height: 5px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.18);
+  outline: none;
+  cursor: pointer;
+}
+
+.eq-slider-vertical::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--accent);
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+}
+
+/* Repair & Update status badges */
+.repair-step-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.repair-step-card.ok {
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.repair-step-card.fail {
+  border-color: rgba(239, 68, 68, 0.4);
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.update-pill-pulse {
+  animation: update-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes update-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.45); }
+  50% { box-shadow: 0 0 0 6px rgba(var(--accent-rgb), 0); }
+}
+
+/* Scrollbar polish inside drawers */
+.thin-scroll::-webkit-scrollbar {
+  width: 6px;
+}

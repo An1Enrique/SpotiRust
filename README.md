@@ -8,22 +8,14 @@ Permite buscar y reproducir música en **streaming directo en RAM sin descargar 
 
 ## ¿Para qué sirve SpotiRust?
 
-- **Streaming puro sin descargas:** Resuelve los flujos de audio mediante `yt-dlp.exe` en segundo plano (sin ventanas de consola gracias a `CREATE_NO_WINDOW`) y los reproduce directamente en el cliente.
-- **Caché inteligente en memoria y precarga:** Guarda las URLs de audio en RAM durante 4 horas y, tras 10 segundos de reproducción, precarga automáticamente la siguiente canción de la cola para que el cambio sea instantáneo.
-- **Perfil local y Motor de Recomendaciones dinámicas:**
-  - Onboarding inicial y editor *"Mi Perfil y Gustos"* (nombre, avatar local o URL, géneros favoritos con etiquetas personalizadas y hasta 5 artistas favoritos).
-  - Inicio personalizado con secciones reales (*"Hecho para [Nombre]"*, *"Porque escuchas a [Artista]"* y *"Explora tu vibra ([Género])"*), filtrando mixes largos para priorizar canciones individuales, con caché de 6 horas en RAM y disco (`library.json`).
-- **Tus Me Gusta y Modo Radio (Autoplay):** Icono de corazón en todas las tarjetas y barra de reproducción para guardar canciones en la playlist fija *"Tus Me Gusta"*, e interruptor **Radio** para encadenar temas similares automáticamente al terminar la cola.
-- **Visualizador de Audio en Modo Inmersivo (`F`):** Pantalla completa con fondo reactivo difuminado, controles integrados y 3 visualizadores a 60 FPS (*Barras*, *Onda* y *Orbital*) sincronizados con el tema activo.
-- **Discord Rich Presence nativo:** Cliente IPC directo en Rust para mostrar en tu perfil de Discord lo que estás escuchando (título, artista, portada y barra de tiempo) configurable desde *Personalizar Tema*.
-- **Importación desde Spotify sin API Keys:** Pega el enlace de cualquier playlist o álbum público de Spotify para importarlo al instante y emparejar automáticamente sus pistas al reproducirlas.
-- **Personalización visual en vivo (Variables CSS):**
-  - Presets rápidos: *Spotify Clásico* (`#1DB954`), *Rust Cobrizo* (`#E43B26`), *AMOLED Negro* (`#000000`), *Cyberpunk Morado* (`#A855F7`) y *Minimalista Cian* (`#06B6D4`).
-  - Selector de color libre (`input type="color"`).
-  - Fondo personalizado mediante URL o archivo local (imagen o GIF animado) con sliders de opacidad y desenfoque (`backdrop-blur`).
-- **100 % portable:** Toda tu configuración, perfil (`config.json`) y playlists/historial/caché (`library.json`) se guardan en la misma carpeta que `spotirust.exe`, junto a `yt-dlp.exe`.
-- **Controles completos y atajos:** Cola lateral de reproducción, Shuffle, Repeat (`off` / `all` / `one`), seek al segundo exacto, volumen con mute y atajos (`Espacio` Play/Pausa, `←`/`→` -5 s/+5 s, `F` Modo inmersivo, `Esc` cerrar).
-- **Auto-actualización silenciosa de `yt-dlp.exe`:** Al abrir la app ejecuta `yt-dlp.exe -U` en segundo plano sin bloquear la interfaz.
+- **Streaming puro sin descargas:** Reproduce tu música directamente sin llenar tu disco duro, con recuperación automática si un enlace caduca.
+- **Playlists sin límite de canciones:** Crea listas locales del tamaño que quieras o importa desde **Spotify**, **YouTube / YouTube Music** (sin límite de 100 canciones) o archivos **CSV / M3U / TXT**, con buscador interno y reordenamiento arrastrando.
+- **Letras sincronizadas (`L`):** Sigue la letra de cada canción en tiempo real en el panel lateral o dentro del Modo Inmersivo, y pulsa cualquier verso para saltar a ese segundo.
+- **Visualizador real (`F`) y Ecualizador de 5 bandas:** Visualizador a 60 FPS (*Barras*, *Onda* y *Orbital*) que reacciona a la música real y ecualizador con estilos rápidos (*Más graves*, *Voces claras*, *Rock*, *Electrónica*, *Suave*).
+- **Teclas multimedia y segundo plano:** Controla la música desde tu teclado, auriculares Bluetooth, el panel de Windows o el icono junto al reloj (System Tray).
+- **Actualizador automático y Botón de Reparar:** Comprueba e instala nuevas versiones desde la propia app sin perder tus listas ni tu tema, y repara problemas de YouTube o Spotify con un solo clic desde *Ajustes y Tema*.
+- **Perfil local y Recomendaciones:** Inicio personalizado según tus géneros y artistas favoritos, *Tus Me Gusta*, **Radio automática**, **Discord Rich Presence** y personalización visual completa (temas, color libre e imagen/GIF de fondo).
+- **100 % portable:** Toda tu configuración y playlists se guardan en la misma carpeta que `spotirust.exe`.
 
 ---
 
@@ -31,11 +23,11 @@ Permite buscar y reproducir música en **streaming directo en RAM sin descargar 
 
 Ve al apartado **[Releases](https://github.com/An1Enrique/SpotiRust/releases)** de este repositorio para descargar la versión lista para usar:
 
-1. Descarga el archivo **`SpotiRust-v0.2.0-Windows-Portable.zip`** desde la última Release.
+1. Descarga el archivo **`SpotiRust-v0.3.0-Windows-Portable.zip`** desde la última Release.
 2. Descomprime el ZIP en cualquier carpeta (incluso un USB).
 3. Ejecuta **`spotirust.exe`** (asegúrate de mantener `yt-dlp.exe` en la misma carpeta).
 
-> Al iniciar por primera vez se crearán `config.json` y `library.json` en esa misma carpeta de forma automática.
+> Al iniciar por primera vez se crearán `config.json` y `library.json` en esa misma carpeta de forma automática. Cuando salga una nueva versión, podrás actualizar directamente desde **Ajustes y Tema → Actualizaciones**.
 
 ---
 
