@@ -10,13 +10,14 @@ import {
   persistConfigDebounced,
   PRESET_GENRES,
   resolveBackgroundUrl,
+  saveLibraryNow,
   showToast,
   state,
   THEME_PRESETS,
   updateSliderFill,
 } from "./state.js";
-import { applyEqGains } from "./audio.js";
-import { getGreeting, loadRecommendations } from "./playlists.js";
+import { applyEqGains, applyVolumeNormalization } from "./audio.js";
+import { getGreeting, loadRecommendations, renderHomeView, renderSidebarPlaylists } from "./playlists.js";
 
 /* ---------------- THEME & CONFIG ---------------- */
 
@@ -68,6 +69,12 @@ export function applyThemeConfig(cfg) {
   if (dom["tray-minimize-toggle"]) {
     dom["tray-minimize-toggle"].checked = Boolean(cfg.minimize_to_tray ?? true);
   }
+  if (dom["norm-volume-toggle"]) {
+    dom["norm-volume-toggle"].checked = Boolean(cfg.volume_normalization ?? true);
+  }
+  if (dom["crossfade-select"]) {
+    dom["crossfade-select"].value = String(Number(cfg.crossfade_secs || 0));
+  }
   if (dom["discord-rpc-toggle"]) {
     dom["discord-rpc-toggle"].checked = Boolean(cfg.discord_rpc_enabled);
   }
@@ -75,6 +82,7 @@ export function applyThemeConfig(cfg) {
   renderThemePresets();
   renderEqualizerControls();
   applyEqGains(cfg.eq_gains || [0, 0, 0, 0, 0]);
+  applyVolumeNormalization(Boolean(cfg.volume_normalization ?? true));
 
   const audio = dom["audio-player"];
   const seekPct = audio?.duration ? (audio.currentTime / audio.duration) * 100 : 0;
@@ -603,4 +611,59 @@ export async function saveProfileModal() {
   }
   showToast("Perfil y gustos guardados");
   loadRecommendations(false);
+}
+
+/* ---------------- 1-CLICK LOCAL BACKUP EXPORT / IMPORT ---------------- */
+
+export async function handleExportBackup() {
+  try {
+    const savedPath = await invoke("export_backup", {
+      config: state.config,
+      library: state.library,
+    });
+    if (savedPath) {
+      showToast("Copia de seguridad guardada correctamente");
+    }
+  } catch (err) {
+    showToast(`No se pudo guardar la copia de seguridad: ${err}`, true);
+  }
+}
+
+export async function handleImportBackup() {
+  try {
+    const backup = await invoke("import_backup");
+    if (!backup) return;
+
+    if (backup.config) {
+      state.config = {
+        ...state.config,
+        ...backup.config,
+        profile: {
+          ...state.config.profile,
+          ...(backup.config.profile || {}),
+        },
+      };
+      await invoke("save_config", { config: state.config });
+    }
+    if (backup.library) {
+      state.library = {
+        ...state.library,
+        ...backup.library,
+        playlists: Array.isArray(backup.library.playlists) ? backup.library.playlists : [],
+        history: Array.isArray(backup.library.history) ? backup.library.history : [],
+        recent_searches: Array.isArray(backup.library.recent_searches)
+          ? backup.library.recent_searches
+          : [],
+      };
+      await saveLibraryNow();
+    }
+
+    applyThemeConfig(state.config);
+    renderProfileBadge();
+    renderSidebarPlaylists();
+    if (state.currentView === "home") renderHomeView();
+    showToast("¡Copia de seguridad restaurada correctamente!");
+  } catch (err) {
+    showToast(`No se pudo restaurar la copia: ${err}`, true, 4500);
+  }
 }

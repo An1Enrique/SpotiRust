@@ -15,7 +15,8 @@ Permite buscar y reproducir música en **streaming directo en RAM sin descargar 
 - **Teclas multimedia y segundo plano:** Controla la música desde tu teclado, auriculares Bluetooth, el panel de Windows o el icono junto al reloj (System Tray).
 - **Actualizador automático y Botón de Reparar:** Comprueba e instala nuevas versiones desde la propia app sin perder tus listas ni tu tema, y repara problemas de YouTube o Spotify con un solo clic desde *Ajustes y Tema*.
 - **Perfil local y Recomendaciones:** Inicio personalizado según tus géneros y artistas favoritos, *Tus Me Gusta*, **Radio automática**, **Discord Rich Presence** y personalización visual completa (temas, color libre e imagen/GIF de fondo).
-- **Cuenta opcional y sincronización en la nube:** Crea una cuenta gratis para sincronizar tus playlists, *Tus Me Gusta*, gustos y tema entre todos tus dispositivos (Windows hoy, y próximamente Android e iOS).
+- **Cuenta opcional y sincronización en la nube:** Crea una cuenta gratis para sincronizar tus playlists, *Tus Me Gusta*, gustos y tema entre todos tus dispositivos, o usa la **Copia de seguridad en 1 clic** sin cuenta.
+- **Experiencia 1.0 y base lista para móvil:** Recuerda tu última sesión al abrir la app, iguala el volumen entre canciones, ofrece transición suave (*crossfade*), salto automático si falla una pista, menú contextual (clic derecho), diseño adaptable a móvil y proveedor de música desacoplado listo para **Android e iOS**.
 - **100 % portable:** Toda tu configuración y playlists se guardan en la misma carpeta que `spotirust.exe`.
 
 ---
@@ -24,7 +25,7 @@ Permite buscar y reproducir música en **streaming directo en RAM sin descargar 
 
 Ve al apartado **[Releases](https://github.com/An1Enrique/SpotiRust/releases)** de este repositorio para descargar la versión lista para usar:
 
-1. Descarga el archivo **`SpotiRust-v0.4.0-Windows-Portable.zip`** desde la última Release.
+1. Descarga el archivo **`SpotiRust-v1.0.0-Windows-Portable.zip`** desde la última Release.
 2. Descomprime el ZIP en cualquier carpeta (incluso un USB).
 3. Ejecuta **`spotirust.exe`** (asegúrate de mantener `yt-dlp.exe` en la misma carpeta).
 

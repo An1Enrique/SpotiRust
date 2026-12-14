@@ -16,8 +16,11 @@
 
   <!-- Main 3-Zone App Shell -->
   <div class="relative z-10 flex-1 flex gap-2 p-2 pb-0 min-h-0">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="mobile-sidebar-backdrop" class="hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-xs"></div>
+
     <!-- LEFT SIDEBAR -->
-    <aside class="w-64 shrink-0 flex flex-col gap-2 min-h-0">
+    <aside id="sidebar-shell" class="w-64 shrink-0 flex flex-col gap-2 min-h-0">
       <!-- Navigation Card -->
       <div class="theme-panel rounded-xl p-3 flex flex-col gap-1">
         <div class="flex items-center gap-2.5 px-2 pb-2 mb-1 border-b border-white/10">
@@ -294,7 +297,7 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 class="text-base font-bold">Actualizaciones de SpotiRust</h2>
-                <p id="app-version-label" class="text-xs text-zinc-400 mt-0.5">Versión actual: v0.4.0</p>
+                <p id="app-version-label" class="text-xs text-zinc-400 mt-0.5">Versión actual: v1.0.0</p>
               </div>
               <div class="flex items-center gap-2">
                 <button id="btn-check-update" type="button" class="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition cursor-pointer">
@@ -351,6 +354,45 @@
 
             <div id="eq-presets-grid" class="flex flex-wrap gap-2"></div>
             <div id="eq-sliders-grid" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5"></div>
+
+            <div class="pt-4 border-t border-white/10 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div class="flex items-center justify-between gap-3 bg-black/25 rounded-lg p-3 border border-white/5">
+                <div>
+                  <div class="text-xs font-bold text-white">Igualar volumen</div>
+                  <div class="text-[11px] text-zinc-400">Evita saltos bruscos de volumen entre canciones</div>
+                </div>
+                <input id="norm-volume-toggle" type="checkbox" checked class="w-4 h-4 accent-[var(--accent)] cursor-pointer shrink-0" />
+              </div>
+
+              <div class="flex items-center justify-between gap-3 bg-black/25 rounded-lg p-3 border border-white/5">
+                <div>
+                  <div class="text-xs font-bold text-white">Transición suave</div>
+                  <div class="text-[11px] text-zinc-400">Mezcla el final de una canción con la siguiente</div>
+                </div>
+                <select id="crossfade-select" class="bg-zinc-900 border border-white/15 rounded-lg px-2.5 py-1 text-xs text-white outline-none focus:border-[var(--accent)] cursor-pointer">
+                  <option value="0">Desactivada</option>
+                  <option value="2">2 segundos</option>
+                  <option value="4">4 segundos</option>
+                  <option value="6">6 segundos</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Copia de seguridad en un archivo -->
+          <div class="theme-card rounded-xl p-5 flex flex-wrap items-center justify-between gap-4 border border-white/10">
+            <div>
+              <h2 class="text-base font-bold">Copia de seguridad en un archivo</h2>
+              <p class="text-xs text-zinc-400 mt-0.5">Guarda o restaura todas tus playlists, Me Gusta, gustos y tema en un solo archivo, incluso sin crear cuenta.</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button id="btn-backup-export" type="button" class="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition cursor-pointer">
+                Guardar copia...
+              </button>
+              <button id="btn-backup-import" type="button" class="px-3.5 py-2 rounded-full accent-bg text-xs font-bold transition cursor-pointer">
+                Restaurar copia...
+              </button>
+            </div>
           </div>
 
           <!-- Segundo plano (Bandeja del sistema) -->
@@ -634,6 +676,26 @@
       <input id="volume-slider" type="range" min="0" max="100" value="80" class="spot-slider w-20 xl:w-24" />
     </div>
   </footer>
+
+  <!-- MOBILE BOTTOM NAVIGATION BAR (visible on narrow screens / Android & iOS) -->
+  <nav id="mobile-bottom-nav" aria-label="Navegación móvil">
+    <button id="mobile-nav-home" type="button" class="mobile-nav-btn active">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12.5 3.247a1 1 0 0 0-1 0L4 7.577V20h4.5v-6a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v6H20V7.577l-7.5-4.33Z"/></svg>
+      <span>Inicio</span>
+    </button>
+    <button id="mobile-nav-search" type="button" class="mobile-nav-btn">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5" stroke-linecap="round"/></svg>
+      <span>Buscar</span>
+    </button>
+    <button id="mobile-nav-library" type="button" class="mobile-nav-btn">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M3 22a1 1 0 0 1-1-1V3a1 1 0 0 1 2 0v18a1 1 0 0 1-1 1ZM15.5 2.134A1 1 0 0 0 14 3v18a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V6.464a1 1 0 0 0-.5-.866l-6-3.464ZM9 2a1 1 0 0 0-1 1v18a1 1 0 1 0 2 0V3a1 1 0 0 0-1-1Z"/></svg>
+      <span>Biblioteca</span>
+    </button>
+    <button id="mobile-nav-customize" type="button" class="mobile-nav-btn">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+      <span>Ajustes</span>
+    </button>
+  </nav>
 
   <!-- MODAL: USER PROFILE & MUSICAL TASTES -->
   <div id="modal-profile" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
@@ -961,6 +1023,18 @@
         </button>
       </div>
     </div>
+  </div>
+
+  <!-- FLOATING RIGHT-CLICK TRACK CONTEXT MENU -->
+  <div id="track-context-menu" class="hidden" role="menu">
+    <button id="ctx-play" type="button" class="ctx-menu-item">▶ Reproducir ahora</button>
+    <button id="ctx-play-next" type="button" class="ctx-menu-item">⏭ Reproducir a continuación</button>
+    <button id="ctx-add-queue" type="button" class="ctx-menu-item">➕ Añadir al final de la cola</button>
+    <div class="my-1 border-t border-white/10"></div>
+    <button id="ctx-like" type="button" class="ctx-menu-item">❤️ Guardar en Tus Me Gusta</button>
+    <button id="ctx-add-playlist" type="button" class="ctx-menu-item">📁 Añadir a una playlist...</button>
+    <button id="ctx-lyrics" type="button" class="ctx-menu-item">🎤 Ver letra</button>
+    <button id="ctx-artist" type="button" class="ctx-menu-item">🔎 Ver más de este artista</button>
   </div>
 
   <!-- TOAST NOTIFICATIONS -->

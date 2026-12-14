@@ -1,4 +1,5 @@
 import {
+  debounce,
   dom,
   EQ_BANDS,
   escapeHtml,
@@ -23,14 +24,75 @@ export function registerAudioHooks(partial) {
   Object.assign(hooks, partial);
 }
 
-/* ---------------- WEB AUDIO API (REAL ANALYSER + 5-BAND EQUALIZER) ---------------- */
+/* ---------------- WEB AUDIO API (REAL ANALYSER + 5-BAND EQ + NORMALIZER + CROSSFADE) ---------------- */
 
 let audioCtx = null;
 let mediaSource = null;
 let eqFilters = [];
+let compressorNode = null;
+let fadeGainNode = null;
 let analyserNode = null;
 let freqByteBuf = null;
 let webAudioFailed = false;
+
+export function applyVolumeNormalization(enabled) {
+  if (!compressorNode || !audioCtx) return;
+  const now = audioCtx.currentTime;
+  if (enabled) {
+    compressorNode.threshold.setValueAtTime(-18, now);
+    compressorNode.knee.setValueAtTime(24, now);
+    compressorNode.ratio.setValueAtTime(4, now);
+    compressorNode.attack.setValueAtTime(0.005, now);
+    compressorNode.release.setValueAtTime(0.2, now);
+  } else {
+    // Transparent bypass settings
+    compressorNode.threshold.setValueAtTime(0, now);
+    compressorNode.knee.setValueAtTime(0, now);
+    compressorNode.ratio.setValueAtTime(1, now);
+  }
+}
+
+export function triggerFadeInIfCrossfade() {
+  const secs = Number(state.config.crossfade_secs || 0);
+  if (!fadeGainNode || !audioCtx) return;
+  const now = audioCtx.currentTime;
+  fadeGainNode.gain.cancelScheduledValues(now);
+  if (secs > 0) {
+    fadeGainNode.gain.setValueAtTime(0.05, now);
+    fadeGainNode.gain.linearRampToValueAtTime(1.0, now + Math.min(secs, 3));
+  } else {
+    fadeGainNode.gain.setValueAtTime(1.0, now);
+  }
+}
+
+export function handleCrossfadeTick(currentTime, duration) {
+  const secs = Number(state.config.crossfade_secs || 0);
+  if (secs <= 0 || !state.isPlaying || state.repeatMode === "one") return;
+  if (!Number.isFinite(duration) || duration < secs + 4) return;
+
+  const remaining = duration - currentTime;
+  const current = getCurrentTrack();
+  if (!current) return;
+  const trackKey = `${state.queueIndex}:${current.id}`;
+
+  if (remaining <= secs && remaining > 0.15 && state.crossfadeTriggeredKey !== trackKey) {
+    const hasNext = peekNextIndex(true) !== -1 || state.config.autoplay_radio;
+    if (!hasNext) return;
+
+    state.crossfadeTriggeredKey = trackKey;
+    if (fadeGainNode && audioCtx) {
+      const now = audioCtx.currentTime;
+      fadeGainNode.gain.cancelScheduledValues(now);
+      fadeGainNode.gain.setValueAtTime(fadeGainNode.gain.value, now);
+      fadeGainNode.gain.linearRampToValueAtTime(0.05, now + Math.max(0.4, remaining - 0.15));
+    }
+    setTimeout(() => {
+      if (state.crossfadeTriggeredKey === trackKey && state.isPlaying) {
+        playNext(true);
+      }
+    }, Math.max(250, (remaining - 0.2) * 1000));
+  }
+}
 
 export function ensureWebAudioGraph() {
   if (webAudioFailed || audioCtx) {
@@ -58,6 +120,12 @@ export function ensureWebAudioGraph() {
       return f;
     });
 
+    compressorNode = audioCtx.createDynamicsCompressor();
+    applyVolumeNormalization(Boolean(state.config.volume_normalization ?? true));
+
+    fadeGainNode = audioCtx.createGain();
+    fadeGainNode.gain.value = 1.0;
+
     analyserNode = audioCtx.createAnalyser();
     analyserNode.fftSize = 256;
     analyserNode.smoothingTimeConstant = 0.78;
@@ -68,7 +136,9 @@ export function ensureWebAudioGraph() {
       prev.connect(filter);
       prev = filter;
     }
-    prev.connect(analyserNode);
+    prev.connect(compressorNode);
+    compressorNode.connect(fadeGainNode);
+    fadeGainNode.connect(analyserNode);
     analyserNode.connect(audioCtx.destination);
     return true;
   } catch {
@@ -488,7 +558,52 @@ export async function ensureTrackResolved(track) {
   return matched.id;
 }
 
-export async function playQueueIndex(index, { pushHistory = true } = {}) {
+export const savePlaybackSessionDebounced = debounce(async () => {
+  const audio = dom["audio-player"];
+  const queueSlice = state.queue.slice(0, 200);
+  const clampedIdx =
+    state.queueIndex >= 0 && state.queueIndex < queueSlice.length ? state.queueIndex : -1;
+
+  state.library.playback_session = {
+    queue: queueSlice,
+    queue_index: clampedIdx,
+    position_secs: Number.isFinite(audio?.currentTime) ? Math.floor(audio.currentTime) : 0,
+    shuffle: Boolean(state.shuffle),
+    repeat_mode: state.repeatMode || "off",
+  };
+  await saveLibraryNow({ skipCloudPush: true });
+}, 2500);
+
+export function restorePlaybackSession() {
+  const sess = state.library.playback_session;
+  if (!sess || !Array.isArray(sess.queue) || sess.queue.length === 0) return;
+
+  state.queue = sess.queue.map((t) => ({ ...t }));
+  state.queueIndex =
+    sess.queue_index >= 0 && sess.queue_index < state.queue.length ? sess.queue_index : 0;
+  state.shuffle = Boolean(sess.shuffle);
+  state.repeatMode = ["off", "all", "one"].includes(sess.repeat_mode) ? sess.repeat_mode : "off";
+  state.pendingRestorePosition = Number(sess.position_secs || 0);
+  if (state.shuffle) rebuildShuffleBag();
+
+  updatePlayerControlsUI();
+  renderQueueDrawer();
+}
+
+export async function tryAutoSkipAfterError(failedTitle) {
+  state.consecutiveErrors = (state.consecutiveErrors || 0) + 1;
+  const hasNext = peekNextIndex(true) !== -1 || state.config.autoplay_radio;
+  if (hasNext && state.consecutiveErrors < 3) {
+    showToast(`No se pudo cargar "${failedTitle}". Pasando a la siguiente canción...`, true, 3200);
+    setTimeout(() => {
+      playNext(true);
+    }, 650);
+    return true;
+  }
+  return false;
+}
+
+export async function playQueueIndex(index, { pushHistory = true, startPosition = 0 } = {}) {
   if (index < 0 || index >= state.queue.length) return;
   if (pushHistory && state.queueIndex >= 0 && state.queueIndex !== index) {
     state.playHistoryStack.push(state.queueIndex);
@@ -501,7 +616,9 @@ export async function playQueueIndex(index, { pushHistory = true } = {}) {
 
   state.isResolvingStream = true;
   state.preloadedForTrackKey = null;
+  state.crossfadeTriggeredKey = null;
   state.retriedTrackId = null;
+  state.pendingRestorePosition = 0;
   updatePlayerControlsUI();
   renderQueueDrawer();
   hooks.onViewsNeedTrackHighlight();
@@ -523,12 +640,15 @@ export async function playQueueIndex(index, { pushHistory = true } = {}) {
     audio.crossOrigin = "anonymous";
     ensureWebAudioGraph();
     audio.src = streamUrl;
-    audio.currentTime = 0;
+    audio.currentTime = startPosition > 0 ? startPosition : 0;
+    triggerFadeInIfCrossfade();
     await audio.play();
 
     state.isResolvingStream = false;
     state.isPlaying = true;
+    state.consecutiveErrors = 0;
     await recordTrackHistory(track);
+    savePlaybackSessionDebounced();
     updatePlayerControlsUI();
     renderQueueDrawer();
     hooks.onViewsNeedTrackHighlight();
@@ -537,7 +657,10 @@ export async function playQueueIndex(index, { pushHistory = true } = {}) {
     state.isResolvingStream = false;
     state.isPlaying = false;
     updatePlayerControlsUI();
-    showToast(`No se pudo reproducir "${track.title}": ${err}`, true);
+    const skipped = await tryAutoSkipAfterError(track.title);
+    if (!skipped) {
+      showToast(`No se pudo reproducir "${track.title}": ${err}`, true);
+    }
   }
 }
 
@@ -563,6 +686,7 @@ export async function retryCurrentTrackFreshStream() {
     await audio.play();
     state.isResolvingStream = false;
     state.isPlaying = true;
+    state.consecutiveErrors = 0;
     updatePlayerControlsUI();
     return true;
   } catch {
@@ -615,7 +739,8 @@ export function enqueueTrackNext(track) {
 
 export function togglePlayPause() {
   const audio = dom["audio-player"];
-  if (!getCurrentTrack()) {
+  const current = getCurrentTrack();
+  if (!current) {
     if (state.queue.length > 0) {
       playQueueIndex(0, { pushHistory: false });
     } else if (state.library.history.length > 0) {
@@ -625,11 +750,18 @@ export function togglePlayPause() {
   }
 
   if (state.isResolvingStream) return;
+  if (!audio.src) {
+    const resumePos = state.pendingRestorePosition || 0;
+    playQueueIndex(state.queueIndex, { pushHistory: false, startPosition: resumePos });
+    return;
+  }
+
   ensureWebAudioGraph();
   if (audio.paused) {
     audio.play().catch((err) => showToast(`No se pudo reanudar: ${err}`, true));
   } else {
     audio.pause();
+    savePlaybackSessionDebounced();
   }
 }
 
