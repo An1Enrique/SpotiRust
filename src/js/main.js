@@ -5,10 +5,23 @@ import {
   formatSeconds,
   invoke,
   persistConfigDebounced,
+  registerLocalSaveHook,
   showToast,
   state,
   updateSliderFill,
 } from "./state.js";
+import {
+  closeAccountModal,
+  handleCloudSignOut,
+  handleForgotPassword,
+  initCloudAccount,
+  openAccountModal,
+  registerCloudHooks,
+  scheduleCloudPush,
+  setAccountModalTab,
+  submitAccountModal,
+  syncCloudNow,
+} from "./cloud.js";
 import {
   applyEqGains,
   getCurrentTrack,
@@ -150,6 +163,26 @@ function setupEvents() {
   dom["nav-search"].addEventListener("click", () => switchView("search"));
   dom["nav-customize"].addEventListener("click", () => switchView("customize"));
   dom["topbar-customize-btn"].addEventListener("click", () => switchView("customize"));
+  dom["topbar-account-btn"]?.addEventListener("click", () => openAccountModal("signin"));
+  dom["btn-cloud-open-login"]?.addEventListener("click", () => openAccountModal("signin"));
+  dom["btn-cloud-open-signup"]?.addEventListener("click", () => openAccountModal("signup"));
+  dom["btn-cloud-sync-now"]?.addEventListener("click", () => syncCloudNow({ silent: false }));
+  dom["btn-cloud-signout"]?.addEventListener("click", handleCloudSignOut);
+  dom["modal-account-close"]?.addEventListener("click", closeAccountModal);
+  dom["account-tab-signin"]?.addEventListener("click", () => setAccountModalTab("signin"));
+  dom["account-tab-signup"]?.addEventListener("click", () => setAccountModalTab("signup"));
+  dom["account-submit-btn"]?.addEventListener("click", submitAccountModal);
+  dom["account-forgot-btn"]?.addEventListener("click", handleForgotPassword);
+  dom["account-modal-sync-btn"]?.addEventListener("click", () => syncCloudNow({ silent: false }));
+  dom["account-modal-signout-btn"]?.addEventListener("click", handleCloudSignOut);
+  dom["account-password-input"]?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") submitAccountModal();
+    if (e.key === "Escape") closeAccountModal();
+  });
+  dom["account-email-input"]?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") dom["account-password-input"]?.focus();
+    if (e.key === "Escape") closeAccountModal();
+  });
   dom["topbar-update-btn"]?.addEventListener("click", () => {
     switchView("customize");
     setTimeout(() => {
@@ -616,6 +649,17 @@ async function init() {
     openProfileModal,
   });
 
+  registerLocalSaveHook(() => scheduleCloudPush());
+  registerCloudHooks({
+    onDataMerged: () => {
+      applyThemeConfig(state.config);
+      renderProfileBadge();
+      renderSidebarPlaylists();
+      if (state.currentView === "home") renderHomeView();
+      else if (state.currentView === "playlist") renderPlaylistView();
+    },
+  });
+
   setupEvents();
   setupMediaSessionHandlers();
 
@@ -656,6 +700,9 @@ async function init() {
   } else {
     loadRecommendations(false);
   }
+
+  // Initialize cloud account session & auto-sync if signed in
+  initCloudAccount();
 
   // Silent background check for a newer SpotiRust version
   setTimeout(() => checkForAppUpdates(true), 3500);

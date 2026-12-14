@@ -1,4 +1,5 @@
 mod audio_proxy;
+mod cloud_sync;
 mod discord_rpc;
 mod lyrics;
 mod models;
@@ -18,11 +19,16 @@ use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
 use tokio::sync::{Mutex, RwLock};
 
 use audio_proxy::start_audio_proxy;
+use cloud_sync::{
+    get_account_status, pull_cloud_data, push_cloud_data, send_password_reset, sign_in, sign_out,
+    sign_up,
+};
 use discord_rpc::{DiscordRpcManager, DiscordStatus, PresencePayload};
 use lyrics::fetch_lyrics;
 use models::{
-    AppConfig, AppPathsInfo, ImportedPlaylist, LibraryData, LyricsResult, RecommendationsCache,
-    RepairReport, Track, UpdateCheckResult, UserProfile,
+    AppConfig, AppPathsInfo, CloudAccountStatus, CloudAuthResult, CloudSyncData, ImportedPlaylist,
+    LibraryData, LyricsResult, RecommendationsCache, RepairReport, Track, UpdateCheckResult,
+    UserProfile,
 };
 use recommendations::{fetch_radio_tracks, get_or_refresh_recommendations};
 use repair::run_repair_and_diagnostics;
@@ -283,6 +289,53 @@ async fn get_app_paths() -> Result<AppPathsInfo, String> {
     })
 }
 
+#[tauri::command]
+async fn cloud_get_status(state: State<'_, AppState>) -> Result<CloudAccountStatus, String> {
+    Ok(get_account_status(&state.io_lock).await)
+}
+
+#[tauri::command]
+async fn cloud_sign_up(
+    email: String,
+    password: String,
+    state: State<'_, AppState>,
+) -> Result<CloudAuthResult, String> {
+    sign_up(&email, &password, &state.io_lock).await
+}
+
+#[tauri::command]
+async fn cloud_sign_in(
+    email: String,
+    password: String,
+    state: State<'_, AppState>,
+) -> Result<CloudAuthResult, String> {
+    sign_in(&email, &password, &state.io_lock).await
+}
+
+#[tauri::command]
+async fn cloud_reset_password(email: String) -> Result<String, String> {
+    send_password_reset(&email).await
+}
+
+#[tauri::command]
+async fn cloud_sign_out(state: State<'_, AppState>) -> Result<(), String> {
+    sign_out(&state.io_lock).await
+}
+
+#[tauri::command]
+async fn cloud_pull(state: State<'_, AppState>) -> Result<Option<CloudSyncData>, String> {
+    pull_cloud_data(&state.io_lock).await
+}
+
+#[tauri::command]
+async fn cloud_push(
+    config: AppConfig,
+    library: LibraryData,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    push_cloud_data(&config, &library, &state.io_lock).await
+}
+
 fn show_main_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.unminimize();
@@ -385,7 +438,14 @@ pub fn run() {
             run_repair,
             update_discord_presence,
             clear_discord_presence,
-            get_app_paths
+            get_app_paths,
+            cloud_get_status,
+            cloud_sign_up,
+            cloud_sign_in,
+            cloud_reset_password,
+            cloud_sign_out,
+            cloud_pull,
+            cloud_push
         ])
         .run(tauri::generate_context!())
         .expect("error while running SpotiRust");
