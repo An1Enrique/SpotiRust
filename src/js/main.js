@@ -24,7 +24,11 @@ import {
 } from "./cloud.js";
 import {
   applyEqGains,
+  applyVolumeNormalization,
+  enqueueTrack,
+  enqueueTrackNext,
   getCurrentTrack,
+  handleCrossfadeTick,
   maybePreloadNextTrack,
   playListFromIndex,
   playNext,
@@ -32,11 +36,14 @@ import {
   rebuildShuffleBag,
   registerAudioHooks,
   renderQueueDrawer,
+  restorePlaybackSession,
   retryCurrentTrackFreshStream,
+  savePlaybackSessionDebounced,
   setupMediaSessionHandlers,
   syncDiscordPresence,
   toggleLikeTrack,
   togglePlayPause,
+  tryAutoSkipAfterError,
   updatePlayerControlsUI,
   updateVolumeUI,
 } from "./audio.js";
@@ -54,6 +61,7 @@ import {
   closeAddToPlaylistModal,
   closeImportPlaylistModal,
   closePlaylistModal,
+  closeTrackContextMenu,
   confirmImportPlaylistModal,
   confirmPlaylistModal,
   debouncedSearch,
@@ -77,6 +85,8 @@ import {
   applyThemeConfig,
   checkForAppUpdates,
   closeProfileModal,
+  handleExportBackup,
+  handleImportBackup,
   installAppUpdateNow,
   loadPortablePaths,
   openProfileModal,
@@ -89,7 +99,13 @@ import {
 
 /* ---------------- NAVIGATION & RIGHT DRAWER (QUEUE / LYRICS) ---------------- */
 
+function setMobileSidebarOpen(open) {
+  dom["sidebar-shell"]?.classList.toggle("mobile-open", open);
+  dom["mobile-sidebar-backdrop"]?.classList.toggle("hidden", !open);
+}
+
 function switchView(viewName, playlistId = null) {
+  setMobileSidebarOpen(false);
   state.currentView = viewName;
   if (playlistId !== null) {
     state.activePlaylistId = playlistId;
@@ -117,6 +133,11 @@ function switchView(viewName, playlistId = null) {
     btn.classList.toggle("text-white", isActive);
     btn.classList.toggle("text-zinc-300", !isActive);
   });
+
+  dom["mobile-nav-home"]?.classList.toggle("active", viewName === "home");
+  dom["mobile-nav-search"]?.classList.toggle("active", viewName === "search");
+  dom["mobile-nav-library"]?.classList.toggle("active", viewName === "playlist");
+  dom["mobile-nav-customize"]?.classList.toggle("active", viewName === "customize");
 
   renderSidebarPlaylists();
 
@@ -389,7 +410,9 @@ function setupEvents() {
       }
     }
     syncLyricsHighlight(cur);
+    handleCrossfadeTick(cur, audio.duration);
     maybePreloadNextTrack();
+    savePlaybackSessionDebounced();
   });
   audio.addEventListener("ended", () => {
     if (state.repeatMode === "one") {
@@ -406,11 +429,15 @@ function setupEvents() {
     state.isResolvingStream = false;
     state.isPlaying = false;
     updatePlayerControlsUI();
-    showToast(
-      "Se cortó el audio de esta canción. Intenta reproducirla de nuevo o usa Reparar en Ajustes.",
-      true,
-      4500
-    );
+    const cur = getCurrentTrack();
+    const skipped = await tryAutoSkipAfterError(cur?.title || "esta canción");
+    if (!skipped) {
+      showToast(
+        "Se cortó el audio de esta canción. Intenta reproducirla de nuevo o usa Reparar en Ajustes.",
+        true,
+        4500
+      );
+    }
   });
 
   // Interactive seek bar
@@ -458,7 +485,7 @@ function setupEvents() {
   });
   window.addEventListener("resize", resizeImmersiveCanvas);
 
-  // Equalizer reset
+  // Equalizer reset, volume normalization, crossfade, and 1-click local backup
   dom["eq-reset-btn"]?.addEventListener("click", () => {
     state.config.eq_preset = "flat";
     state.config.eq_gains = [0, 0, 0, 0, 0];
@@ -466,6 +493,84 @@ function setupEvents() {
     renderEqualizerControls();
     persistConfigDebounced();
     showToast("Ecualizador restablecido");
+  });
+
+  dom["norm-volume-toggle"]?.addEventListener("change", (e) => {
+    state.config.volume_normalization = e.target.checked;
+    applyVolumeNormalization(e.target.checked);
+    persistConfigDebounced();
+    showToast(
+      e.target.checked
+        ? "Igualación de volumen activada"
+        : "Igualación de volumen desactivada"
+    );
+  });
+
+  dom["crossfade-select"]?.addEventListener("change", (e) => {
+    state.config.crossfade_secs = Number(e.target.value) || 0;
+    persistConfigDebounced();
+    showToast(
+      state.config.crossfade_secs > 0
+        ? `Transición suave de ${state.config.crossfade_secs} segundos activada`
+        : "Transición suave desactivada"
+    );
+  });
+
+  dom["btn-backup-export"]?.addEventListener("click", handleExportBackup);
+  dom["btn-backup-import"]?.addEventListener("click", handleImportBackup);
+
+  // Mobile bottom navigation & slide-over library drawer
+  dom["mobile-nav-home"]?.addEventListener("click", () => switchView("home"));
+  dom["mobile-nav-search"]?.addEventListener("click", () => switchView("search"));
+  dom["mobile-nav-customize"]?.addEventListener("click", () => switchView("customize"));
+  dom["mobile-nav-library"]?.addEventListener("click", () => {
+    const isOpen = dom["sidebar-shell"]?.classList.contains("mobile-open");
+    setMobileSidebarOpen(!isOpen);
+  });
+  dom["mobile-sidebar-backdrop"]?.addEventListener("click", () => setMobileSidebarOpen(false));
+
+  // Right-click track context menu actions
+  document.addEventListener("click", () => closeTrackContextMenu());
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeTrackContextMenu();
+  });
+
+  dom["ctx-play"]?.addEventListener("click", () => {
+    if (state.contextTrack) playListFromIndex([state.contextTrack], 0);
+    closeTrackContextMenu();
+  });
+  dom["ctx-play-next"]?.addEventListener("click", () => {
+    if (state.contextTrack) enqueueTrackNext(state.contextTrack);
+    closeTrackContextMenu();
+  });
+  dom["ctx-add-queue"]?.addEventListener("click", () => {
+    if (state.contextTrack) enqueueTrack(state.contextTrack);
+    closeTrackContextMenu();
+  });
+  dom["ctx-like"]?.addEventListener("click", () => {
+    if (state.contextTrack) toggleLikeTrack(state.contextTrack);
+    closeTrackContextMenu();
+  });
+  dom["ctx-add-playlist"]?.addEventListener("click", () => {
+    if (state.contextTrack) openAddToPlaylistModal(state.contextTrack);
+    closeTrackContextMenu();
+  });
+  dom["ctx-lyrics"]?.addEventListener("click", () => {
+    if (state.contextTrack) {
+      renderLyricsViews(state.contextTrack);
+      loadLyricsForTrack(state.contextTrack);
+      if (state.rightDrawerMode !== "lyrics") setRightDrawer("lyrics");
+    }
+    closeTrackContextMenu();
+  });
+  dom["ctx-artist"]?.addEventListener("click", () => {
+    if (state.contextTrack?.artist) {
+      const artist = state.contextTrack.artist;
+      switchView("search");
+      dom["search-input"].value = artist;
+      performSearch(artist);
+    }
+    closeTrackContextMenu();
   });
 
   // System tray setting
@@ -681,6 +786,7 @@ async function init() {
         history: Array.isArray(lib.history) ? lib.history : [],
         recent_searches: Array.isArray(lib.recent_searches) ? lib.recent_searches : [],
         recommendations_cache: lib.recommendations_cache || null,
+        playback_session: lib.playback_session || null,
       };
       if (Array.isArray(lib.recommendations_cache?.sections)) {
         state.recommendations = lib.recommendations_cache.sections;
@@ -692,6 +798,7 @@ async function init() {
 
   applyThemeConfig(state.config);
   renderProfileBadge();
+  restorePlaybackSession();
   updatePlayerControlsUI();
   switchView("home");
 

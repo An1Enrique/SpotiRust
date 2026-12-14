@@ -5,9 +5,8 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::RwLock;
 
-use crate::ytdlp::{
-    invalidate_stream_cache_entry, is_valid_video_id, resolve_stream_url_cached, CachedStream,
-};
+use crate::music_provider::provider_resolve_stream_url;
+use crate::ytdlp::{invalidate_stream_cache_entry, is_valid_video_id, CachedStream};
 
 /// Starts a lightweight localhost HTTP audio proxy with CORS headers so Web Audio API
 /// (`AnalyserNode` + Equalizer) can analyze real audio frequencies without CORS restrictions.
@@ -115,7 +114,7 @@ async fn handle_connection(
         return Ok(());
     }
 
-    let mut stream_url = match resolve_stream_url_cached(video_id, &stream_cache).await {
+    let mut stream_url = match provider_resolve_stream_url(video_id, &stream_cache).await {
         Ok(u) => u,
         Err(e) => {
             let _ = write_simple_response(&mut socket, "502 Bad Gateway", &e).await;
@@ -139,7 +138,7 @@ async fn handle_connection(
     // Auto-retry once if the cached YouTube stream URL expired (403 / 404 / 410)
     if matches!(upstream.status().as_u16(), 403 | 404 | 410) {
         invalidate_stream_cache_entry(video_id, &stream_cache).await;
-        if let Ok(fresh_url) = resolve_stream_url_cached(video_id, &stream_cache).await {
+        if let Ok(fresh_url) = provider_resolve_stream_url(video_id, &stream_cache).await {
             stream_url = fresh_url;
             let mut retry_req = client.get(&stream_url);
             if let Some(ref r) = range_header {

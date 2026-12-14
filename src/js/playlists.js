@@ -267,6 +267,18 @@ function renderTrackCardHtml(track, sourceListKey, idx) {
 }
 
 function bindTrackCardEvents(container, tracks) {
+  container.querySelectorAll(".theme-card").forEach((card) => {
+    const playBtn = card.querySelector("[data-action='play-card']");
+    if (!playBtn) return;
+    const idx = Number(playBtn.dataset.idx);
+    card.addEventListener("contextmenu", (e) => {
+      if (tracks[idx]) {
+        e.preventDefault();
+        openTrackContextMenu(tracks[idx], e.clientX, e.clientY);
+      }
+    });
+  });
+
   container.querySelectorAll("[data-action='play-card']").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -767,6 +779,12 @@ export function renderPlaylistView() {
     row.addEventListener("click", () => {
       playListFromIndex(pl.tracks, idx);
     });
+    row.addEventListener("contextmenu", (e) => {
+      if (pl.tracks[idx]) {
+        e.preventDefault();
+        openTrackContextMenu(pl.tracks[idx], e.clientX, e.clientY);
+      }
+    });
 
     if (allowDrag) {
       row.addEventListener("dragstart", (e) => {
@@ -1059,4 +1077,30 @@ export function openAddToPlaylistModal(track) {
 
 export function closeAddToPlaylistModal() {
   dom["modal-add-to-playlist"].classList.add("hidden");
+}
+
+/* ---------------- RIGHT-CLICK CONTEXT MENU ---------------- */
+
+export function openTrackContextMenu(track, clientX, clientY) {
+  const menu = dom["track-context-menu"];
+  if (!menu || !track) return;
+
+  state.contextTrack = { ...track };
+  const liked = isTrackLiked(track.id);
+  if (dom["ctx-like"]) {
+    dom["ctx-like"].textContent = liked ? "💔 Quitar de Tus Me Gusta" : "❤️ Guardar en Tus Me Gusta";
+  }
+
+  menu.classList.remove("hidden");
+  const menuW = 225;
+  const menuH = 270;
+  const left = Math.min(clientX, window.innerWidth - menuW - 8);
+  const top = Math.min(clientY, window.innerHeight - menuH - 8);
+  menu.style.left = `${Math.max(8, left)}px`;
+  menu.style.top = `${Math.max(8, top)}px`;
+}
+
+export function closeTrackContextMenu() {
+  dom["track-context-menu"]?.classList.add("hidden");
+  state.contextTrack = null;
 }

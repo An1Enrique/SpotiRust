@@ -54,6 +54,17 @@ pub struct RecommendationsCache {
     pub sections: Vec<RecommendationSection>,
 }
 
+/// Saved playback session so SpotiRust resumes right where you left off.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct PlaybackSession {
+    pub queue: Vec<Track>,
+    pub queue_index: i32,
+    pub position_secs: f64,
+    pub shuffle: bool,
+    pub repeat_mode: String,
+}
+
 /// Root structure persisted to `library.json` next to the executable.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct LibraryData {
@@ -65,6 +76,8 @@ pub struct LibraryData {
     pub recent_searches: Vec<String>,
     #[serde(default)]
     pub recommendations_cache: Option<RecommendationsCache>,
+    #[serde(default)]
+    pub playback_session: Option<PlaybackSession>,
 }
 
 /// Local user profile and musical tastes stored in `config.json`.
@@ -91,6 +104,8 @@ pub struct AppConfig {
     pub muted: bool,
     pub autoplay_radio: bool,
     pub minimize_to_tray: bool,
+    pub volume_normalization: bool,
+    pub crossfade_secs: u8,
     pub eq_preset: String,
     pub eq_gains: [f32; 5],
     pub discord_rpc_enabled: bool,
@@ -110,6 +125,8 @@ impl Default for AppConfig {
             muted: false,
             autoplay_radio: true,
             minimize_to_tray: true,
+            volume_normalization: true,
+            crossfade_secs: 0,
             eq_preset: "flat".to_string(),
             eq_gains: [0.0, 0.0, 0.0, 0.0, 0.0],
             discord_rpc_enabled: true,
@@ -117,6 +134,15 @@ impl Default for AppConfig {
             profile: UserProfile::default(),
         }
     }
+}
+
+/// Portable 1-click backup file structure.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FullBackupData {
+    pub version: String,
+    pub exported_at: u64,
+    pub config: AppConfig,
+    pub library: LibraryData,
 }
 
 /// Diagnostic paths exposed to the UI so portability is transparent.
