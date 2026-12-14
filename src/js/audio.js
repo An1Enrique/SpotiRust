@@ -637,8 +637,12 @@ export async function playQueueIndex(index, { pushHistory = true, startPosition 
     if (token !== state.playRequestToken) return;
 
     const audio = dom["audio-player"];
-    audio.crossOrigin = "anonymous";
-    ensureWebAudioGraph();
+    if (streamUrl.startsWith("http://127.0.0.1")) {
+      audio.crossOrigin = "anonymous";
+      ensureWebAudioGraph();
+    } else {
+      audio.removeAttribute("crossorigin");
+    }
     audio.src = streamUrl;
     audio.currentTime = startPosition > 0 ? startPosition : 0;
     triggerFadeInIfCrossfade();
@@ -680,7 +684,11 @@ export async function retryCurrentTrackFreshStream() {
     await invoke("invalidate_stream_cache", { videoId: current.id });
     const freshUrl = await invoke("get_stream_url", { videoId: current.id });
     const audio = dom["audio-player"];
-    audio.crossOrigin = "anonymous";
+    if (freshUrl.startsWith("http://127.0.0.1")) {
+      audio.crossOrigin = "anonymous";
+    } else {
+      audio.removeAttribute("crossorigin");
+    }
     audio.src = freshUrl;
     if (resumePos > 1) audio.currentTime = resumePos;
     await audio.play();

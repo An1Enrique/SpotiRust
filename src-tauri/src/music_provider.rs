@@ -9,8 +9,10 @@ use crate::ytdlp::{
     CachedStream, CACHE_TTL,
 };
 
-/// Public Piped API mirrors used as a pure-HTTP fallback on desktop (when yt-dlp is unavailable)
-/// and as the primary binary-free music engine on Android & iOS where external binaries cannot run.
+const INNERTUBE_SEARCH_URL: &str = "https://www.youtube.com/youtubei/v1/search?prettyPrint=false";
+const INNERTUBE_PLAYER_URL: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
+
+/// Public Piped API mirrors used only as secondary fallback if direct YouTube InnerTube fails.
 const PIPED_INSTANCES: &[&str] = &[
     "https://pipedapi.kavin.rocks",
     "https://pipedapi.adminforge.de",
@@ -19,14 +21,297 @@ const PIPED_INSTANCES: &[&str] = &[
 
 fn build_http_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .user_agent("SpotiRust/1.0.0")
-        .timeout(Duration::from_secs(12))
+        .user_agent("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36")
+        .timeout(Duration::from_secs(14))
         .build()
         .map_err(|e| format!("No se pudo preparar la conexión de audio: {e}"))
 }
 
-/// Pure-HTTP search using Piped API (zero external binaries — works on Android, iOS, and desktop fallback).
-pub async fn search_tracks_http(query: &str) -> Result<Vec<Track>, String> {
+fn parse_duration_text(text: &str) -> (String, Option<u64>) {
+    let parts: Vec<u64> = text
+        .trim()
+        .split(':')
+        .filter_map(|p| p.trim().parse::<u64>().ok())
+        .collect();
+    let secs = match parts.as_slice() {
+        [m, s] => Some(m * 60 + s),
+        [h, m, s] => Some(h * 3600 + m * 60 + s),
+        _ => None,
+    };
+    format_duration_mm_ss(secs.map(|s| s as f64))
+}
+
+fn extract_video_renderers(val: &serde_json::Value, out: &mut Vec<Track>, limit: usize) {
+    if out.len() >= limit {
+        return;
+    }
+    match val {
+        serde_json::Value::Object(map) => {
+            if let Some(vr) = map.get("videoRenderer") {
+                if let Some(id) = vr.get("videoId").and_then(|v| v.as_str()) {
+                    if is_valid_video_id(id) && !out.iter().any(|t| t.id == id) {
+                        let title = vr
+                            .pointer("/title/runs/0/text")
+                            .or_else(|| vr.pointer("/title/simpleText"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("Sin título")
+                            .to_string();
+                        let artist = vr
+                            .pointer("/ownerText/runs/0/text")
+                            .or_else(|| vr.pointer("/shortBylineText/runs/0/text"))
+                            .and_then(|v| v.as_str())
+                            .filter(|s| !s.trim().is_empty())
+                            .unwrap_or("Artista desconocido")
+                            .to_string();
+                        let dur_text = vr
+                            .pointer("/lengthText/simpleText")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("");
+                        let (duration, duration_secs) = parse_duration_text(dur_text);
+                        let thumbnail = vr
+                            .pointer("/thumbnail/thumbnails")
+                            .and_then(|v| v.as_array())
+                            .and_then(|arr| arr.last())
+                            .and_then(|t| t.get("url"))
+                            .and_then(|u| u.as_str())
+                            .filter(|s| s.starts_with("http"))
+                            .map(String::from)
+                            .unwrap_or_else(|| format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg"));
+
+                        out.push(Track {
+                            id: id.to_string(),
+                            title,
+                            artist,
+                            duration,
+                            duration_secs,
+                            thumbnail,
+                        });
+                    }
+                }
+            }
+            for child in map.values() {
+                if out.len() >= limit {
+                    break;
+                }
+                extract_video_renderers(child, out, limit);
+            }
+        }
+        serde_json::Value::Array(arr) => {
+            for item in arr {
+                if out.len() >= limit {
+                    break;
+                }
+                extract_video_renderers(item, out, limit);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Direct YouTube InnerTube search (works natively on Android, iOS, and desktop without any external binaries).
+pub async fn search_tracks_innertube(query: &str, limit: usize) -> Result<Vec<Track>, String> {
+    let trimmed = query.trim();
+    if trimmed.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let client = build_http_client()?;
+    let body = serde_json::json!({
+        "context": {
+            "client": {
+                "clientName": "WEB",
+                "clientVersion": "2.20250101.00.00",
+                "hl": "es",
+                "gl": "ES"
+            }
+        },
+        "query": trimmed
+    });
+
+    let resp = client
+        .post(INNERTUBE_SEARCH_URL)
+        .header("Content-Type", "application/json")
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| format!("Error buscando en YouTube: {e}"))?;
+
+    if !resp.status().is_success() {
+        return Err(format!("YouTube respondió con error {}", resp.status()));
+    }
+
+    let json: serde_json::Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("Error leyendo resultados de YouTube: {e}"))?;
+
+    let mut tracks = Vec::new();
+    extract_video_renderers(&json, &mut tracks, limit);
+    if tracks.is_empty() {
+        Err("No se encontraron canciones para esa búsqueda.".to_string())
+    } else {
+        Ok(tracks)
+    }
+}
+
+fn pick_best_audio_from_innertube_player(json: &serde_json::Value) -> Option<String> {
+    let adaptive = json
+        .pointer("/streamingData/adaptiveFormats")
+        .and_then(|v| v.as_array());
+    let formats = json
+        .pointer("/streamingData/formats")
+        .and_then(|v| v.as_array());
+
+    // 1. Prefer highest-bitrate audio-only direct HTTPS stream (m4a / mp4a works on both Android & iOS!)
+    if let Some(arr) = adaptive {
+        let best_mp4a = arr
+            .iter()
+            .filter_map(|f| {
+                let mime = f.get("mimeType").and_then(|m| m.as_str())?;
+                if !mime.starts_with("audio/mp4") {
+                    return None;
+                }
+                let url = f.get("url").and_then(|u| u.as_str())?;
+                if !url.starts_with("http") {
+                    return None;
+                }
+                let bitrate = f.get("bitrate").and_then(|b| b.as_u64()).unwrap_or(0);
+                Some((bitrate, url.to_string()))
+            })
+            .max_by_key(|(b, _)| *b);
+        if let Some((_, url)) = best_mp4a {
+            return Some(url);
+        }
+
+        let best_any_audio = arr
+            .iter()
+            .filter_map(|f| {
+                let mime = f.get("mimeType").and_then(|m| m.as_str())?;
+                if !mime.starts_with("audio/") {
+                    return None;
+                }
+                let url = f.get("url").and_then(|u| u.as_str())?;
+                if !url.starts_with("http") {
+                    return None;
+                }
+                let bitrate = f.get("bitrate").and_then(|b| b.as_u64()).unwrap_or(0);
+                Some((bitrate, url.to_string()))
+            })
+            .max_by_key(|(b, _)| *b);
+        if let Some((_, url)) = best_any_audio {
+            return Some(url);
+        }
+    }
+
+    // 2. Fallback to muxed mp4 stream if adaptive URLs weren't present
+    if let Some(arr) = formats {
+        for f in arr {
+            if let Some(url) = f.get("url").and_then(|u| u.as_str()) {
+                if url.starts_with("http") {
+                    return Some(url.to_string());
+                }
+            }
+        }
+    }
+
+    None
+}
+
+/// Direct YouTube InnerTube audio stream resolver (ANDROID_VR & IOS clients return direct HTTPS URLs).
+pub async fn resolve_stream_url_innertube(
+    video_id: &str,
+    cache: &Arc<RwLock<HashMap<String, CachedStream>>>,
+) -> Result<String, String> {
+    if !is_valid_video_id(video_id) {
+        return Err("Identificador de canción no válido".to_string());
+    }
+
+    {
+        let read_guard = cache.read().await;
+        if let Some(entry) = read_guard.get(video_id) {
+            if entry.cached_at.elapsed() < CACHE_TTL {
+                return Ok(entry.url.clone());
+            }
+        }
+    }
+
+    let client = build_http_client()?;
+
+    // Try ANDROID_VR first, then IOS — both return clean direct audio/mp4 HTTPS streams compatible with Android & iOS
+    let client_configs = [
+        (
+            "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            serde_json::json!({
+                "clientName": "ANDROID_VR",
+                "clientVersion": "1.60.19",
+                "deviceMake": "Oculus",
+                "deviceModel": "Quest 3",
+                "osName": "Android",
+                "osVersion": "12L",
+                "androidSdkVersion": 32,
+                "hl": "es",
+                "gl": "ES"
+            }),
+        ),
+        (
+            "com.google.ios.youtube/20.03.02 (iPhone16,2; U; CPU iOS 18_2 like Mac OS X;)",
+            serde_json::json!({
+                "clientName": "IOS",
+                "clientVersion": "20.03.02",
+                "deviceMake": "Apple",
+                "deviceModel": "iPhone16,2",
+                "osName": "iPhone",
+                "osVersion": "18.2.0.22C152",
+                "hl": "es",
+                "gl": "ES"
+            }),
+        ),
+    ];
+
+    for (ua, client_ctx) in client_configs {
+        let body = serde_json::json!({
+            "videoId": video_id,
+            "context": { "client": client_ctx },
+            "contentCheckOk": true,
+            "racyCheckOk": true
+        });
+
+        let Ok(resp) = client
+            .post(INNERTUBE_PLAYER_URL)
+            .header("User-Agent", ua)
+            .header("Content-Type", "application/json")
+            .json(&body)
+            .send()
+            .await
+        else {
+            continue;
+        };
+
+        if !resp.status().is_success() {
+            continue;
+        }
+        let Ok(json) = resp.json::<serde_json::Value>().await else {
+            continue;
+        };
+
+        if let Some(stream_url) = pick_best_audio_from_innertube_player(&json) {
+            let mut write_guard = cache.write().await;
+            write_guard.insert(
+                video_id.to_string(),
+                CachedStream {
+                    url: stream_url.clone(),
+                    cached_at: Instant::now(),
+                },
+            );
+            return Ok(stream_url);
+        }
+    }
+
+    Err("No se pudo obtener el audio directo desde YouTube.".to_string())
+}
+
+/// Secondary Piped HTTP search fallback.
+pub async fn search_tracks_piped(query: &str) -> Result<Vec<Track>, String> {
     let trimmed = query.trim();
     if trimmed.is_empty() {
         return Ok(Vec::new());
@@ -114,24 +399,11 @@ pub async fn search_tracks_http(query: &str) -> Result<Vec<Track>, String> {
     ))
 }
 
-/// Pure-HTTP audio stream resolver using Piped API (zero external binaries — Android & iOS ready).
-pub async fn resolve_stream_url_http(
+/// Secondary Piped HTTP stream resolver fallback.
+pub async fn resolve_stream_url_piped(
     video_id: &str,
     cache: &Arc<RwLock<HashMap<String, CachedStream>>>,
 ) -> Result<String, String> {
-    if !is_valid_video_id(video_id) {
-        return Err("Identificador de canción no válido".to_string());
-    }
-
-    {
-        let read_guard = cache.read().await;
-        if let Some(entry) = read_guard.get(video_id) {
-            if entry.cached_at.elapsed() < CACHE_TTL {
-                return Ok(entry.url.clone());
-            }
-        }
-    }
-
     let client = build_http_client()?;
     let mut last_err = String::from("No se pudo obtener el audio.");
 
@@ -184,19 +456,40 @@ pub async fn resolve_stream_url_http(
     Err(format!("No se pudo cargar el audio ({last_err})."))
 }
 
-/// Unified MusicProvider search: uses `yt-dlp` on desktop with pure-HTTP fallback,
-/// and pure-HTTP directly on mobile (Android/iOS).
+pub async fn search_tracks_http(query: &str, limit: usize) -> Result<Vec<Track>, String> {
+    match search_tracks_innertube(query, limit).await {
+        Ok(tracks) if !tracks.is_empty() => Ok(tracks),
+        _ => {
+            let mut piped = search_tracks_piped(query).await?;
+            piped.truncate(limit);
+            Ok(piped)
+        }
+    }
+}
+
+pub async fn resolve_stream_url_http(
+    video_id: &str,
+    cache: &Arc<RwLock<HashMap<String, CachedStream>>>,
+) -> Result<String, String> {
+    match resolve_stream_url_innertube(video_id, cache).await {
+        Ok(url) => Ok(url),
+        Err(_) => resolve_stream_url_piped(video_id, cache).await,
+    }
+}
+
+/// Unified MusicProvider search: uses `yt-dlp` on desktop with direct InnerTube fallback,
+/// and direct InnerTube (with Piped fallback) on mobile (Android/iOS).
 pub async fn provider_search_tracks(query: &str) -> Result<Vec<Track>, String> {
     #[cfg(desktop)]
     {
         match search_tracks_ytdlp(query).await {
             Ok(tracks) => Ok(tracks),
-            Err(_) => search_tracks_http(query).await,
+            Err(_) => search_tracks_http(query, 15).await,
         }
     }
     #[cfg(not(desktop))]
     {
-        search_tracks_http(query).await
+        search_tracks_http(query, 15).await
     }
 }
 
@@ -206,18 +499,12 @@ pub async fn provider_search_limit(query: &str, limit: usize) -> Result<Vec<Trac
     {
         match crate::ytdlp::search_ytdlp_limit(query, limit).await {
             Ok(tracks) if !tracks.is_empty() => Ok(tracks),
-            _ => {
-                let mut http_tracks = search_tracks_http(query).await?;
-                http_tracks.truncate(limit);
-                Ok(http_tracks)
-            }
+            _ => search_tracks_http(query, limit).await,
         }
     }
     #[cfg(not(desktop))]
     {
-        let mut http_tracks = search_tracks_http(query).await?;
-        http_tracks.truncate(limit);
-        Ok(http_tracks)
+        search_tracks_http(query, limit).await
     }
 }
 
@@ -230,16 +517,16 @@ pub async fn provider_match_spotify_track(title: &str, artist: &str) -> Result<T
         }
     }
 
-    let query = format!("{artist} - {title}");
-    let results = search_tracks_http(&query).await?;
+    let query = format!("{artist} - {title} official audio");
+    let results = search_tracks_http(&query, 3).await?;
     results
         .into_iter()
         .next()
         .ok_or_else(|| format!("No se encontró \"{title}\" para reproducir"))
 }
 
-/// Unified MusicProvider stream resolver: uses `yt-dlp` on desktop with pure-HTTP fallback,
-/// and pure-HTTP directly on mobile (Android/iOS).
+/// Unified MusicProvider stream resolver: uses `yt-dlp` on desktop with direct InnerTube fallback,
+/// and direct InnerTube (with Piped fallback) on mobile (Android/iOS).
 pub async fn provider_resolve_stream_url(
     video_id: &str,
     cache: &Arc<RwLock<HashMap<String, CachedStream>>>,
