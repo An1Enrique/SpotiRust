@@ -48,7 +48,7 @@ use storage::{
     config_path, data_dir, library_path, load_or_init_config, load_or_init_library,
     save_config_file, save_library_file,
 };
-#[cfg(not(desktop))]
+#[cfg(any(not(desktop), target_os = "macos"))]
 use storage::init_data_dir;
 use updater::{check_for_updates, current_app_version, install_portable_update};
 use ytdlp::{
@@ -474,7 +474,7 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .manage(AppState::default())
         .setup(|app| {
-            #[cfg(not(desktop))]
+            #[cfg(any(not(desktop), target_os = "macos"))]
             {
                 if let Ok(dir) = app.path().app_data_dir() {
                     let _ = std::fs::create_dir_all(&dir);

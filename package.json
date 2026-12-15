@@ -1,6 +1,6 @@
 {
   "name": "spotirust",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "SpotiRust - Portable Windows Spotify-clone streaming desktop app built with Rust + Tauri v2",
   "scripts": {

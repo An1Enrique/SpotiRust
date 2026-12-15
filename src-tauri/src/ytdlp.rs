@@ -8,7 +8,7 @@ use tokio::process::Command;
 use tokio::sync::{Mutex, RwLock};
 
 use crate::models::{ImportedPlaylist, Track};
-use crate::storage::exe_dir;
+use crate::storage::{data_dir, exe_dir};
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
@@ -33,9 +33,15 @@ pub fn ytdlp_binary_name() -> &'static str {
     }
 }
 
-/// Locates `yt-dlp.exe` (or `yt-dlp` on Unix) next to the executable first, falling back to ancestors/cwd.
+/// Locates `yt-dlp` in `data_dir()`, next to the executable, ancestor/cwd folders, or Homebrew on macOS.
 pub fn resolve_ytdlp_path() -> Result<PathBuf, String> {
     let bin = ytdlp_binary_name();
+
+    let in_data = data_dir().join(bin);
+    if in_data.is_file() {
+        return Ok(in_data);
+    }
+
     let exe_folder = exe_dir();
     let direct = exe_folder.join(bin);
     if direct.is_file() {
@@ -57,8 +63,18 @@ pub fn resolve_ytdlp_path() -> Result<PathBuf, String> {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    {
+        for brew_path in ["/opt/homebrew/bin/yt-dlp", "/usr/local/bin/yt-dlp"] {
+            let p = PathBuf::from(brew_path);
+            if p.is_file() {
+                return Ok(p);
+            }
+        }
+    }
+
     Err(format!(
-        "No se encontró el motor de música ({bin}) en la carpeta de la app. Puedes descargarlo automáticamente desde Ajustes → Reparar."
+        "No se encontró el motor de música ({bin}). Puedes descargarlo automáticamente desde Ajustes → Reparar."
     ))
 }
 
@@ -85,17 +101,23 @@ pub async fn run_self_update() {
     }
 }
 
-/// Downloads the latest `yt-dlp` binary directly into the app folder (stable or nightly).
+/// Downloads the latest `yt-dlp` binary directly into `data_dir()` (stable or nightly).
 pub async fn download_ytdlp_binary(use_nightly: bool) -> Result<PathBuf, String> {
     let bin = ytdlp_binary_name();
-    let target_path = exe_dir().join(bin);
+    let target_dir = data_dir();
+    let _ = fs::create_dir_all(&target_dir).await;
+    let target_path = target_dir.join(bin);
 
     let url = if use_nightly {
         #[cfg(windows)]
         {
             "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp.exe"
         }
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        {
+            "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp_macos"
+        }
+        #[cfg(all(not(windows), not(target_os = "macos")))]
         {
             "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp"
         }
@@ -104,14 +126,18 @@ pub async fn download_ytdlp_binary(use_nightly: bool) -> Result<PathBuf, String>
         {
             "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
         }
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        {
+            "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos"
+        }
+        #[cfg(all(not(windows), not(target_os = "macos")))]
         {
             "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
         }
     };
 
     let client = reqwest::Client::builder()
-        .user_agent("SpotiRust/0.3.0")
+        .user_agent("SpotiRust/1.0.2")
         .timeout(Duration::from_secs(90))
         .build()
         .map_err(|e| format!("No se pudo iniciar la descarga del motor de música: {e}"))?;
@@ -138,7 +164,7 @@ pub async fn download_ytdlp_binary(use_nightly: bool) -> Result<PathBuf, String>
         return Err("El archivo descargado parece incompleto. Inténtalo de nuevo.".to_string());
     }
 
-    let tmp_path = exe_dir().join(format!("{bin}.new"));
+    let tmp_path = target_dir.join(format!("{bin}.new"));
     fs::write(&tmp_path, &bytes)
         .await
         .map_err(|e| format!("No se pudo guardar el motor de música en la carpeta: {e}"))?;

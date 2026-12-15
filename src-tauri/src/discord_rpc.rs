@@ -1,12 +1,21 @@
 use serde::{Deserialize, Serialize};
+#[cfg(windows)]
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
+#[cfg(unix)]
+use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const OP_HANDSHAKE: u32 = 0;
 const OP_FRAME: u32 = 1;
 const OP_CLOSE: u32 = 2;
+
+#[cfg(windows)]
+type IpcStream = File;
+
+#[cfg(unix)]
+type IpcStream = UnixStream;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct PresencePayload {
@@ -27,7 +36,7 @@ pub struct DiscordStatus {
 
 struct PipeConnection {
     client_id: String,
-    file: File,
+    file: IpcStream,
     nonce_counter: u64,
 }
 
@@ -36,7 +45,7 @@ pub struct DiscordRpcManager {
     inner: Arc<Mutex<Option<PipeConnection>>>,
 }
 
-fn write_frame(file: &mut File, opcode: u32, payload: &serde_json::Value) -> Result<(), String> {
+fn write_frame<W: Write>(file: &mut W, opcode: u32, payload: &serde_json::Value) -> Result<(), String> {
     let bytes = serde_json::to_vec(payload).map_err(|e| format!("JSON error: {e}"))?;
     let len = bytes.len() as u32;
     let mut header = [0u8; 8];
@@ -48,7 +57,7 @@ fn write_frame(file: &mut File, opcode: u32, payload: &serde_json::Value) -> Res
     Ok(())
 }
 
-fn read_frame(file: &mut File) -> Result<(u32, serde_json::Value), String> {
+fn read_frame<R: Read>(file: &mut R) -> Result<(u32, serde_json::Value), String> {
     let mut header = [0u8; 8];
     file.read_exact(&mut header)
         .map_err(|e| format!("IPC read header: {e}"))?;
@@ -64,11 +73,35 @@ fn read_frame(file: &mut File) -> Result<(u32, serde_json::Value), String> {
     Ok((opcode, val))
 }
 
-fn open_discord_pipe() -> Option<File> {
+#[cfg(windows)]
+fn open_discord_pipe() -> Option<IpcStream> {
     for i in 0..10 {
         let pipe_path = format!(r"\\.\pipe\discord-ipc-{i}");
         if let Ok(file) = OpenOptions::new().read(true).write(true).open(&pipe_path) {
             return Some(file);
+        }
+    }
+    None
+}
+
+#[cfg(unix)]
+fn open_discord_pipe() -> Option<IpcStream> {
+    let mut dirs: Vec<String> = Vec::new();
+    for var in ["XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"] {
+        if let Ok(val) = std::env::var(var) {
+            if !val.trim().is_empty() {
+                dirs.push(val.trim_end_matches('/').to_string());
+            }
+        }
+    }
+    dirs.push("/tmp".to_string());
+
+    for dir in dirs {
+        for i in 0..10 {
+            let sock_path = format!("{dir}/discord-ipc-{i}");
+            if let Ok(stream) = UnixStream::connect(&sock_path) {
+                return Some(stream);
+            }
         }
     }
     None
