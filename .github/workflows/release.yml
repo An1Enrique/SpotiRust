@@ -1,4 +1,4 @@
-name: Build Windows Portable & Android APK
+name: Build Windows, Android & macOS
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag de la release donde subir los archivos (opcional, ej. v1.0.0)"
+        description: "Tag de la release donde subir los archivos (opcional, ej. v1.0.2)"
         required: false
         default: ""
 
@@ -102,3 +102,42 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "$RELEASE_TAG" "$ANDROID_APK" --clobber
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm ci && npm run build:css
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Compilar DMG Universal de macOS (Apple Silicon + Intel)
+        run: npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin --bundles dmg
+      - name: Preparar DMG
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then TAG="$(echo "$INPUT_TAG" | xargs)"; else TAG="$REF_NAME"; fi
+          DMG=$(find src-tauri/target/universal-apple-darwin/release/bundle/dmg -name "*.dmg" | head -n 1)
+          OUT="SpotiRust-${TAG:-macos}-macOS-Universal.dmg"
+          cp "$DMG" "$OUT"
+          echo "MACOS_DMG=$OUT" >> $GITHUB_ENV
+          echo "RELEASE_TAG=$TAG" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SpotiRust-macOS-Universal
+          path: ${{ env.MACOS_DMG }}
+      - name: Subir DMG a la Release (solo si hay tag)
+        if: env.RELEASE_TAG != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$RELEASE_TAG" "$MACOS_DMG" --clobber
