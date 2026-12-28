@@ -47,6 +47,9 @@ async fn load_session(io_lock: &Mutex<()>) -> Option<CloudSession> {
 async fn save_session(session: &CloudSession, io_lock: &Mutex<()>) -> Result<(), String> {
     let _guard = io_lock.lock().await;
     let path = session_path();
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent).await;
+    }
     let json = serde_json::to_string_pretty(session)
         .map_err(|e| format!("Error guardando tu sesión: {e}"))?;
     let tmp = path.with_extension("json.tmp");

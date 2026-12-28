@@ -38,6 +38,7 @@ use models::{
 };
 use music_provider::{
     provider_match_spotify_track, provider_resolve_stream_url, provider_search_tracks,
+    spawn_provider_preload,
 };
 use recommendations::{fetch_radio_tracks, get_or_refresh_recommendations};
 use repair::run_repair_and_diagnostics;
@@ -51,12 +52,9 @@ use storage::{
 #[cfg(any(not(desktop), target_os = "macos"))]
 use storage::init_data_dir;
 use updater::{check_for_updates, current_app_version, install_portable_update};
-use ytdlp::{
-    import_youtube_playlist, invalidate_stream_cache_entry, is_valid_video_id, resolve_ytdlp_path,
-    spawn_preload, CachedStream,
-};
+use ytdlp::{invalidate_stream_cache_entry, is_valid_video_id, CachedStream};
 #[cfg(desktop)]
-use ytdlp::run_self_update;
+use ytdlp::{import_youtube_playlist, resolve_ytdlp_path, run_self_update};
 
 pub struct AppState {
     pub stream_cache: Arc<RwLock<HashMap<String, CachedStream>>>,
@@ -120,7 +118,7 @@ async fn preload_track(
     video_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    spawn_preload(
+    spawn_provider_preload(
         video_id,
         Arc::clone(&state.stream_cache),
         Arc::clone(&state.inflight_preloads),
@@ -189,7 +187,15 @@ async fn import_spotify_playlist(url: String) -> Result<ImportedPlaylist, String
 
 #[tauri::command]
 async fn import_youtube_playlist_url(url: String) -> Result<ImportedPlaylist, String> {
-    import_youtube_playlist(&url).await
+    #[cfg(desktop)]
+    {
+        import_youtube_playlist(&url).await
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = url;
+        Err("En iPhone puedes importar listas de Spotify o sincronizarlas desde tu PC con tu cuenta en la nube.".to_string())
+    }
 }
 
 #[tauri::command]
@@ -400,9 +406,12 @@ async fn clear_discord_presence(state: State<'_, AppState>) -> Result<DiscordSta
 
 #[tauri::command]
 async fn get_app_paths() -> Result<AppPathsInfo, String> {
+    #[cfg(desktop)]
     let ytdlp = resolve_ytdlp_path()
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_else(|e| e);
+    #[cfg(not(desktop))]
+    let ytdlp = "Motor HTTP integrado (móvil)".to_string();
 
     Ok(AppPathsInfo {
         version: current_app_version().to_string(),

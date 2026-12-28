@@ -1,0 +1,122 @@
+name: Build iOS Unsigned IPA (Sideloadly)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*.*.*"
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Rust (aarch64-apple-ios)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install Frontend Dependencies & Build CSS
+        run: |
+          npm install
+          npm run build:css
+
+      - name: Ensure xcodegen is installed
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+
+      - name: Initialize Tauri iOS Project
+        run: npx --yes @tauri-apps/cli@2 ios init --ci
+
+      - name: Patch Info.plist for Background Audio & Local Proxy
+        run: |
+          python3 - <<'EOF'
+          import glob, plistlib, sys
+
+          matches = glob.glob("src-tauri/gen/apple/*_iOS/Info.plist")
+          if not matches:
+              print("No Info.plist found under src-tauri/gen/apple/*_iOS/", file=sys.stderr)
+              sys.exit(1)
+
+          plist_path = matches[0]
+          with open(plist_path, "rb") as f:
+              data = plistlib.load(f)
+
+          modes = list(data.get("UIBackgroundModes", []))
+          if "audio" not in modes:
+              modes.append("audio")
+          data["UIBackgroundModes"] = modes
+
+          ats = dict(data.get("NSAppTransportSecurity", {}))
+          ats["NSAllowsLocalNetworking"] = True
+          data["NSAppTransportSecurity"] = ats
+
+          with open(plist_path, "wb") as f:
+              plistlib.dump(data, f)
+
+          print(f"Patched {plist_path} successfully.")
+          EOF
+
+      - name: Build Unsigned iOS App (arm64 device)
+        run: |
+          set -euo pipefail
+          npx --yes @tauri-apps/cli@2 ios build --target aarch64 --no-sign --ci || {
+            echo "Fallback to direct xcodebuild archive without signing..."
+            PROJECT="$(find src-tauri/gen/apple -maxdepth 2 -name '*.xcodeproj' | head -n 1)"
+            SCHEME="$(xcodebuild -list -json -project "$PROJECT" | python3 -c "import sys,json; s=json.load(sys.stdin)['project']['schemes']; print(next((x for x in s if 'iOS' in x), s[0]))")"
+            xcodebuild build \
+              -project "$PROJECT" \
+              -scheme "$SCHEME" \
+              -configuration Release \
+              -destination "generic/platform=iOS" \
+              -derivedDataPath src-tauri/gen/apple/build/DerivedData \
+              CODE_SIGN_IDENTITY="" \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO
+          }
+
+      - name: Package .app into Unsigned .ipa
+        run: |
+          set -euo pipefail
+          APP_PATH="$(find src-tauri/gen/apple/build -name '*.app' -type d | grep -vi 'iphonesimulator' | head -n 1 || true)"
+          if [ -z "$APP_PATH" ]; then
+            APP_PATH="$(find src-tauri/gen/apple -name '*.app' -type d | grep -vi 'iphonesimulator' | head -n 1 || true)"
+          fi
+          if [ -z "$APP_PATH" ]; then
+            echo "ERROR: No iOS device .app bundle found!" >&2
+            find src-tauri/gen/apple -maxdepth 5 >&2 || true
+            exit 1
+          fi
+          echo "Packaging: $APP_PATH"
+          rm -rf Payload SpotiRust-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry SpotiRust-unsigned.ipa Payload
+          rm -rf Payload
+          ls -lh SpotiRust-unsigned.ipa
+
+      - name: Upload Unsigned IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SpotiRust-iOS-Unsigned-IPA
+          path: SpotiRust-unsigned.ipa
+          retention-days: 30

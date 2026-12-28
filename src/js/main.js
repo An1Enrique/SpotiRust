@@ -213,6 +213,15 @@ function setupEvents() {
   dom["topbar-profile-btn"].addEventListener("click", () => openProfileModal(false));
   dom["btn-refresh-recs"].addEventListener("click", () => loadRecommendations(true));
   dom["home-go-search"].addEventListener("click", () => switchView("search"));
+  document.querySelectorAll("#home-mood-chips [data-mood-query]").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const q = chip.dataset.moodQuery;
+      if (!q) return;
+      switchView("search");
+      dom["search-input"].value = q;
+      performSearch(q);
+    });
+  });
 
   // Confirm modal
   dom["modal-confirm-cancel"].addEventListener("click", closeConfirmModal);
@@ -464,6 +473,11 @@ function setupEvents() {
   // Immersive Visualizer events
   dom["btn-toggle-immersive"].addEventListener("click", toggleImmersiveMode);
   dom["player-cover-wrap"].addEventListener("click", openImmersiveMode);
+  document.getElementById("player-track-area")?.addEventListener("click", (e) => {
+    if (window.innerWidth > 768) return;
+    if (e.target.closest("button")) return;
+    openImmersiveMode();
+  });
   dom["immersive-close-btn"].addEventListener("click", closeImmersiveMode);
   dom["immersive-lyrics-toggle"]?.addEventListener("click", toggleImmersiveLyrics);
   dom["immersive-fullscreen-btn"].addEventListener("click", () => {

@@ -1,13 +1,14 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex, RwLock};
 
 use crate::models::Track;
 use crate::ytdlp::{
-    format_duration_mm_ss, is_valid_video_id, resolve_stream_url_cached, search_tracks_ytdlp,
-    CachedStream, CACHE_TTL,
+    format_duration_mm_ss, is_valid_video_id, CachedStream, CACHE_TTL,
 };
+#[cfg(desktop)]
+use crate::ytdlp::{resolve_stream_url_cached, search_tracks_ytdlp};
 
 const INNERTUBE_SEARCH_URL: &str = "https://www.youtube.com/youtubei/v1/search?prettyPrint=false";
 const INNERTUBE_PLAYER_URL: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
@@ -523,6 +524,40 @@ pub async fn provider_match_spotify_track(title: &str, artist: &str) -> Result<T
         .into_iter()
         .next()
         .ok_or_else(|| format!("No se encontró \"{title}\" para reproducir"))
+}
+
+/// Preloads a track's stream URL in the background via the active MusicProvider (desktop or mobile).
+pub fn spawn_provider_preload(
+    video_id: String,
+    cache: Arc<RwLock<HashMap<String, CachedStream>>>,
+    inflight: Arc<Mutex<HashSet<String>>>,
+) {
+    if !is_valid_video_id(&video_id) {
+        return;
+    }
+
+    tokio::spawn(async move {
+        {
+            let read_guard = cache.read().await;
+            if let Some(entry) = read_guard.get(&video_id) {
+                if entry.cached_at.elapsed() < CACHE_TTL {
+                    return;
+                }
+            }
+        }
+
+        {
+            let mut set = inflight.lock().await;
+            if !set.insert(video_id.clone()) {
+                return;
+            }
+        }
+
+        let _ = provider_resolve_stream_url(&video_id, &cache).await;
+
+        let mut set = inflight.lock().await;
+        set.remove(&video_id);
+    });
 }
 
 /// Unified MusicProvider stream resolver: uses `yt-dlp` on desktop with direct InnerTube fallback,

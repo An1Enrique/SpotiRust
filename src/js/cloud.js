@@ -67,6 +67,7 @@ function mergeLibraries(localLib, remoteLib) {
     history,
     recent_searches,
     recommendations_cache: localLib.recommendations_cache || null,
+    playback_session: localLib.playback_session || null,
   };
 }
 
@@ -94,13 +95,15 @@ function mergeConfigs(localCfg, remoteCfg) {
 
   return {
     ...localCfg,
-    theme_preset: remoteCfg.theme_preset || localCfg.theme_preset,
-    accent_color: remoteCfg.accent_color || localCfg.accent_color,
-    eq_preset: remoteCfg.eq_preset || localCfg.eq_preset,
+    theme_preset: localCfg.theme_preset || remoteCfg.theme_preset,
+    accent_color: localCfg.accent_color || remoteCfg.accent_color,
+    eq_preset: localCfg.eq_preset || remoteCfg.eq_preset,
     eq_gains:
-      Array.isArray(remoteCfg.eq_gains) && remoteCfg.eq_gains.length === 5
+      Array.isArray(localCfg.eq_gains) && localCfg.eq_gains.length === 5
+        ? localCfg.eq_gains
+        : Array.isArray(remoteCfg.eq_gains) && remoteCfg.eq_gains.length === 5
         ? remoteCfg.eq_gains
-        : localCfg.eq_gains,
+        : [0, 0, 0, 0, 0],
     profile,
   };
 }

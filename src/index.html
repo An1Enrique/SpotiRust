@@ -3,6 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SpotiRust" />
   <title>SpotiRust</title>
   <link rel="stylesheet" href="./styles.css" />
   <link rel="stylesheet" href="./enhancements.css" />
@@ -15,7 +19,7 @@
   <audio id="audio-player" preload="auto"></audio>
 
   <!-- Main 3-Zone App Shell -->
-  <div class="relative z-10 flex-1 flex gap-2 p-2 pb-0 min-h-0">
+  <div class="app-shell-wrap relative z-10 flex-1 flex gap-2 p-2 pb-0 min-h-0">
     <!-- Mobile Sidebar Backdrop -->
     <div id="mobile-sidebar-backdrop" class="hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-xs"></div>
 
@@ -95,7 +99,7 @@
     <!-- CENTER DYNAMIC PANEL -->
     <main id="center-panel" class="theme-panel rounded-xl flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative">
       <!-- Top Bar -->
-      <header class="h-14 shrink-0 px-5 flex items-center justify-between gap-4 border-b border-white/5 bg-black/20">
+      <header class="center-header h-14 shrink-0 px-5 flex items-center justify-between gap-4 border-b border-white/5 bg-black/20">
         <div class="flex items-center gap-3 flex-1 min-w-0">
           <span id="view-title-badge" class="text-sm font-semibold text-zinc-300 truncate">Inicio</span>
           <div id="topbar-search-wrap" class="hidden flex-1 max-w-lg relative">
@@ -150,6 +154,18 @@
       <div id="view-container" class="flex-1 overflow-y-auto">
         <!-- HOME VIEW -->
         <section id="view-home" class="p-6 space-y-8">
+          <!-- Aeri-style Mood & Genre Filter Chips -->
+          <div id="home-mood-chips" class="aeri-chips-row" aria-label="Estados de ánimo y géneros">
+            <button type="button" data-mood-query="musica con energia hits" class="aeri-chip">Energía</button>
+            <button type="button" data-mood-query="musica buen rollo alegre" class="aeri-chip">Buen rollo</button>
+            <button type="button" data-mood-query="musica relajante chill" class="aeri-chip">Relajación</button>
+            <button type="button" data-mood-query="musica para entrenar gym" class="aeri-chip">Entrenamiento</button>
+            <button type="button" data-mood-query="musica fiesta electronica hits" class="aeri-chip">Fiesta</button>
+            <button type="button" data-mood-query="musica para concentrarse lofi" class="aeri-chip">Concentración</button>
+            <button type="button" data-mood-query="musica para dormir ambient" class="aeri-chip">Dormir</button>
+            <button type="button" data-mood-query="synthwave retro hits" class="aeri-chip">Synthwave</button>
+          </div>
+
           <div>
             <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
               <h1 id="home-greeting" class="text-3xl font-bold tracking-tight">Buenas tardes</h1>
@@ -158,20 +174,20 @@
                   <path d="M21 12a9 9 0 1 1-2.64-6.36" stroke-linecap="round"/>
                   <path d="M21 3v6h-6" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
-                <span>Actualizar recomendaciones</span>
+                <span>Actualizar</span>
               </button>
             </div>
-            <div id="home-playlists-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+            <div id="home-playlists-grid" class="home-pl-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
           </div>
 
           <div id="home-recommendations-container" class="space-y-8"></div>
 
           <div>
             <div class="flex items-center justify-between mb-4">
-              <h2 class="text-xl font-bold tracking-tight">Últimas canciones escuchadas</h2>
-              <button id="home-go-search" class="text-xs font-semibold text-zinc-400 hover:text-white transition cursor-pointer">Explorar música →</button>
+              <h2 class="text-xl font-bold tracking-tight">Escuchadas recientemente</h2>
+              <button id="home-go-search" class="text-xs font-semibold text-zinc-400 hover:text-white transition cursor-pointer">Explorar →</button>
             </div>
-            <div id="home-history-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4"></div>
+            <div id="home-history-grid" class="aeri-carousel"></div>
           </div>
         </section>
 
@@ -555,9 +571,9 @@
   </div>
 
   <!-- FIXED BOTTOM PLAYBACK BAR -->
-  <footer class="relative z-10 theme-bar h-[88px] shrink-0 px-4 flex items-center justify-between gap-4">
+  <footer class="player-footer relative z-10 theme-bar h-[88px] shrink-0 px-4 flex items-center justify-between gap-4">
     <!-- Left: Current Track Info -->
-    <div class="flex items-center gap-3 w-[30%] min-w-0">
+    <div id="player-track-area" class="player-track-area flex items-center gap-3 w-[30%] min-w-0">
       <div id="player-cover-wrap" title="Abrir pantalla inmersiva y visualizador (F)" class="w-14 h-14 rounded-md bg-zinc-800 overflow-hidden shrink-0 flex items-center justify-center shadow cursor-pointer hover:ring-2 hover:ring-[var(--accent)] transition">
         <img id="player-cover" src="" alt="" class="hidden w-full h-full object-cover" />
         <svg id="player-cover-placeholder" class="w-6 h-6 text-zinc-500" viewBox="0 0 24 24" fill="currentColor">
@@ -581,7 +597,7 @@
     </div>
 
     <!-- Center: Playback Controls + Seek Bar -->
-    <div class="flex flex-col items-center gap-1.5 w-[40%] max-w-xl">
+    <div class="player-center-area flex flex-col items-center gap-1.5 w-[40%] max-w-xl">
       <div class="flex items-center gap-4">
         <button id="btn-shuffle" title="Orden aleatorio" class="p-1.5 rounded-full text-zinc-400 hover:text-white transition cursor-pointer">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -625,15 +641,15 @@
         </button>
       </div>
 
-      <div class="w-full flex items-center gap-2.5">
-        <span id="time-current" class="text-[11px] font-mono text-zinc-400 w-10 text-right">00:00</span>
+      <div class="player-seek-row w-full flex items-center gap-2.5">
+        <span id="time-current" class="player-time-label text-[11px] font-mono text-zinc-400 w-10 text-right">00:00</span>
         <input id="seek-slider" type="range" min="0" max="100" value="0" step="0.1" class="spot-slider flex-1" />
-        <span id="time-total" class="text-[11px] font-mono text-zinc-400 w-10">00:00</span>
+        <span id="time-total" class="player-time-label text-[11px] font-mono text-zinc-400 w-10">00:00</span>
       </div>
     </div>
 
     <!-- Right: Radio + Lyrics + Visualizer + Queue + Volume -->
-    <div class="flex items-center justify-end gap-2 w-[30%]">
+    <div class="player-right-area flex items-center justify-end gap-2 w-[30%]">
       <button id="btn-toggle-radio" title="Radio automática (pone canciones parecidas al acabar)" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/5 hover:bg-white/15 border border-white/10 text-xs font-semibold text-zinc-400 hover:text-white transition cursor-pointer shrink-0">
         <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="12" cy="12" r="2" fill="currentColor"/>
@@ -1025,16 +1041,37 @@
     </div>
   </div>
 
-  <!-- FLOATING RIGHT-CLICK TRACK CONTEXT MENU -->
+  <!-- FLOATING RIGHT-CLICK / MORE TRACK CONTEXT MENU -->
   <div id="track-context-menu" class="hidden" role="menu">
-    <button id="ctx-play" type="button" class="ctx-menu-item">▶ Reproducir ahora</button>
-    <button id="ctx-play-next" type="button" class="ctx-menu-item">⏭ Reproducir a continuación</button>
-    <button id="ctx-add-queue" type="button" class="ctx-menu-item">➕ Añadir al final de la cola</button>
+    <button id="ctx-play" type="button" class="ctx-menu-item">
+      <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7Z"/></svg>
+      <span>Reproducir ahora</span>
+    </button>
+    <button id="ctx-play-next" type="button" class="ctx-menu-item">
+      <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h14M3 12h10M3 18h10" stroke-linecap="round"/><path d="m17 12 4 3-4 3v-6Z" fill="currentColor" stroke="none"/></svg>
+      <span>Reproducir a continuación</span>
+    </button>
+    <button id="ctx-add-queue" type="button" class="ctx-menu-item">
+      <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
+      <span>Añadir al final de la cola</span>
+    </button>
     <div class="my-1 border-t border-white/10"></div>
-    <button id="ctx-like" type="button" class="ctx-menu-item">❤️ Guardar en Tus Me Gusta</button>
-    <button id="ctx-add-playlist" type="button" class="ctx-menu-item">📁 Añadir a una playlist...</button>
-    <button id="ctx-lyrics" type="button" class="ctx-menu-item">🎤 Ver letra</button>
-    <button id="ctx-artist" type="button" class="ctx-menu-item">🔎 Ver más de este artista</button>
+    <button id="ctx-like" type="button" class="ctx-menu-item">
+      <svg id="ctx-like-icon" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" stroke-linejoin="round"/></svg>
+      <span id="ctx-like-label">Guardar en Tus Me Gusta</span>
+    </button>
+    <button id="ctx-add-playlist" type="button" class="ctx-menu-item">
+      <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h12M4 12h12M4 18h8M19 13v6M16 16h6" stroke-linecap="round"/></svg>
+      <span>Añadir a una playlist...</span>
+    </button>
+    <button id="ctx-lyrics" type="button" class="ctx-menu-item">
+      <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8" stroke-linecap="round"/></svg>
+      <span>Ver letra</span>
+    </button>
+    <button id="ctx-artist" type="button" class="ctx-menu-item">
+      <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5" stroke-linecap="round"/></svg>
+      <span>Ver más de este artista</span>
+    </button>
   </div>
 
   <!-- TOAST NOTIFICATIONS -->

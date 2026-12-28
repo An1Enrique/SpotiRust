@@ -178,19 +178,390 @@
   color: #ffffff;
 }
 
-/* Mobile / narrow-window responsive layout (ready for Android & iOS Tauri v2) */
+/* ---------------- AERI-STYLE CLEAN UI COMPONENTS ---------------- */
+
+button, a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.aeri-chips-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.aeri-chips-row::-webkit-scrollbar {
+  display: none;
+}
+
+.aeri-chip {
+  flex: 0 0 auto;
+  padding: 0.44rem 0.9rem;
+  border-radius: 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #e4e4e7;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: background-color 0.15s ease, color 0.15s ease;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.aeri-chip:hover,
+.aeri-chip:active {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.aeri-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.aeri-play-all-btn {
+  flex: 0 0 auto;
+  padding: 0.35rem 0.85rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #f4f4f5;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  transition: background-color 0.15s ease, color 0.15s ease;
+  cursor: pointer;
+}
+
+.aeri-play-all-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+/* Compact horizontal track rows (Aeri "Mezclas de canciones" style) */
+.aeri-rec-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.35rem 1rem;
+}
+
+@media (max-width: 1180px) {
+  .aeri-rec-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.aeri-track-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 0.5rem;
+  transition: background-color 0.14s ease;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.aeri-track-row:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.aeri-track-row.is-current {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.aeri-track-thumb {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 0.375rem;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #18181b;
+}
+
+.aeri-track-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.aeri-track-play-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.52);
+  color: #ffffff;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.aeri-track-row:hover .aeri-track-play-overlay,
+.aeri-track-row.is-current .aeri-track-play-overlay {
+  opacity: 1;
+}
+
+.aeri-track-meta {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+.aeri-track-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.25;
+}
+
+.aeri-track-row.is-current .aeri-track-title {
+  color: var(--accent);
+}
+
+.aeri-track-sub {
+  font-size: 0.76rem;
+  color: #a1a1aa;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 0.15rem;
+  line-height: 1.2;
+}
+
+.aeri-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  flex-shrink: 0;
+}
+
+.aeri-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #a1a1aa;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.aeri-icon-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.aeri-icon-btn.liked {
+  color: #e4e4e7;
+}
+
+/* Borderless square card carousel (Aeri "From the community" style) */
+.aeri-carousel {
+  display: flex;
+  gap: 0.9rem;
+  overflow-x: auto;
+  padding-bottom: 0.5rem;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.aeri-carousel::-webkit-scrollbar {
+  display: none;
+}
+
+.aeri-card {
+  flex: 0 0 156px;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.aeri-card-art {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: #141416;
+}
+
+.aeri-card-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.aeri-card-play {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  color: #000000;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  cursor: pointer;
+}
+
+.aeri-card:hover .aeri-card-play,
+.aeri-card.is-current .aeri-card-play {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.aeri-card-foot {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+/* Mobile / iPhone Aeri-style flat layout */
 #mobile-bottom-nav {
   display: none;
 }
 
 @media (max-width: 768px) {
+  body {
+    background-color: #000000 !important;
+  }
+
+  /* Flat edge-to-edge shell (no boxed panels or gaps) */
+  .app-shell-wrap {
+    gap: 0 !important;
+    padding: 0 !important;
+  }
+
+  #center-panel {
+    border-radius: 0 !important;
+    border: none !important;
+    background-color: #000000 !important;
+  }
+
+  header.center-header {
+    height: auto !important;
+    min-height: 52px;
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) 14px 8px !important;
+    background: rgba(0, 0, 0, 0.92) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+
+  #topbar-customize-btn,
+  #topbar-account-btn {
+    display: none !important;
+  }
+
+  #topbar-profile-name {
+    display: none !important;
+  }
+
+  #topbar-profile-btn {
+    padding: 2px !important;
+    background: transparent !important;
+    border: none !important;
+  }
+
+  #view-home,
+  #view-search,
+  #view-customize {
+    padding: 14px 14px 24px !important;
+  }
+
+  #view-home {
+    gap: 0 !important;
+  }
+
+  #view-home > * + * {
+    margin-top: 22px !important;
+  }
+
+  #home-greeting {
+    font-size: 1.5rem !important;
+    line-height: 1.2 !important;
+  }
+
+  .aeri-rec-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 0.2rem !important;
+  }
+
+  .aeri-track-row {
+    padding: 0.42rem 0.25rem !important;
+    gap: 0.65rem !important;
+  }
+
+  .aeri-track-row:hover {
+    background: transparent;
+  }
+
+  .aeri-track-row:active {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .aeri-card {
+    flex: 0 0 138px;
+  }
+
+  .aeri-card-play {
+    display: none !important;
+  }
+
+  .home-pl-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.5rem !important;
+  }
+
+  .home-pl-pill {
+    padding-right: 0.5rem !important;
+    gap: 0.5rem !important;
+  }
+
+  .home-pl-pill > div:first-child {
+    width: 48px !important;
+    height: 48px !important;
+  }
+
+  .home-pl-pill [data-pl-play] {
+    display: none !important;
+  }
+
+  /* Slide-over sidebar & right drawers respecting safe areas */
   #sidebar-shell {
     position: fixed;
-    top: 0.5rem;
-    bottom: 9.5rem;
-    left: 0.5rem;
+    top: calc(env(safe-area-inset-top, 0px) + 6px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 124px);
+    left: 6px;
     z-index: 45;
-    width: 17rem;
+    width: min(17.5rem, calc(100vw - 2.5rem));
     transform: translateX(-115%);
     transition: transform 0.22s ease;
   }
@@ -202,47 +573,128 @@
   #queue-drawer,
   #lyrics-drawer {
     position: fixed;
-    top: 0.5rem;
-    bottom: 9.5rem;
-    right: 0.5rem;
+    top: calc(env(safe-area-inset-top, 0px) + 6px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 124px);
+    right: 6px;
     z-index: 45;
-    width: min(20rem, calc(100vw - 1rem));
+    width: min(21rem, calc(100vw - 12px));
   }
 
-  footer.theme-bar {
-    height: auto;
-    padding: 0.55rem 0.75rem;
-    gap: 0.5rem;
-    flex-wrap: wrap;
+  /* Flat Settings panels on mobile */
+  #view-customize .theme-card {
+    background: #0d0d0f !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+    padding: 1rem !important;
   }
 
-  footer.theme-bar > div:first-child {
-    width: 58% !important;
+  /* Immersive full-screen player safe areas */
+  #immersive-overlay {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
-  footer.theme-bar > div:nth-child(2) {
+  /* Aeri-style slim docked mini-player with full-width top progress bar */
+  footer.player-footer {
+    position: relative !important;
+    height: 64px !important;
+    padding: 0 12px !important;
+    gap: 8px !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    background: rgba(14, 14, 16, 0.96) !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.09) !important;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+
+  .player-track-area {
+    flex: 1 1 0% !important;
+    width: auto !important;
+    min-width: 0 !important;
+    gap: 10px !important;
+    cursor: pointer;
+  }
+
+  #player-cover-wrap {
+    width: 44px !important;
+    height: 44px !important;
+    border-radius: 6px !important;
+  }
+
+  #player-like-btn {
+    padding: 6px !important;
+  }
+
+  #player-add-playlist-btn {
+    display: none !important;
+  }
+
+  .player-center-area {
+    width: auto !important;
+    max-width: none !important;
+    flex: 0 0 auto !important;
+    flex-direction: row !important;
+    gap: 4px !important;
+  }
+
+  /* Full-width thin seek bar along the very top edge of mini-player */
+  .player-seek-row {
+    position: absolute !important;
+    top: -1px !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: 4px !important;
+    padding: 0 !important;
+    gap: 0 !important;
+    z-index: 5;
+  }
+
+  .player-time-label {
+    display: none !important;
+  }
+
+  #seek-slider {
     width: 100% !important;
-    order: 3;
-    max-width: 100%;
+    height: 2px !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
   }
 
-  footer.theme-bar > div:last-child {
-    width: 38% !important;
+  #seek-slider::-webkit-slider-thumb {
+    opacity: 0 !important;
+    width: 10px !important;
+    height: 10px !important;
   }
 
-  #volume-slider,
-  #btn-mute {
-    display: none;
+  #btn-shuffle,
+  #btn-repeat,
+  #btn-prev,
+  .player-right-area {
+    display: none !important;
   }
 
+  #btn-play-pause {
+    width: 36px !important;
+    height: 36px !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  #btn-next {
+    padding: 6px !important;
+    color: #f4f4f5 !important;
+  }
+
+  /* Clean flat iPhone bottom navigation bar with safe-area padding */
   #mobile-bottom-nav {
     display: flex;
     align-items: center;
     justify-content: space-around;
-    height: 54px;
-    background: var(--bg-base);
-    border-top: 1px solid var(--border-subtle);
-    padding: 0 0.5rem;
+    height: calc(56px + env(safe-area-inset-bottom, 0px));
+    padding: 4px 8px env(safe-area-inset-bottom, 0px);
+    background: #000000;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
     z-index: 20;
     flex-shrink: 0;
   }
@@ -252,29 +704,39 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.15rem;
-    font-size: 0.68rem;
+    gap: 3px;
+    font-size: 0.65rem;
     font-weight: 600;
-    color: #a1a1aa;
-    padding: 0.25rem 0.6rem;
-    border-radius: 0.5rem;
+    color: #8a8a8e;
+    padding: 4px 12px;
+    border-radius: 8px;
     cursor: pointer;
+    flex: 1;
   }
 
   .mobile-nav-btn.active {
-    color: var(--accent);
-  }
-}
-
-/* Mobile safe-area insets (notch / status bar / Android & iOS gesture bar) */
-@supports (padding-top: env(safe-area-inset-top)) {
-  body {
-    padding-top: env(safe-area-inset-top);
-    -webkit-tap-highlight-color: transparent;
+    color: #ffffff;
   }
 
-  #mobile-bottom-nav {
-    padding-bottom: env(safe-area-inset-bottom);
-    height: calc(54px + env(safe-area-inset-bottom));
+  #toast-container {
+    bottom: calc(130px + env(safe-area-inset-bottom, 0px)) !important;
+    right: 12px !important;
+    left: 12px !important;
+    align-items: center;
+  }
+
+  #playlist-hero {
+    padding: 16px !important;
+    gap: 14px !important;
+    align-items: center !important;
+  }
+
+  #playlist-cover-box {
+    width: 112px !important;
+    height: 112px !important;
+  }
+
+  #playlist-title-heading {
+    font-size: 1.5rem !important;
   }
 }

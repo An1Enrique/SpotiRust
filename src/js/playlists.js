@@ -266,8 +266,107 @@ function renderTrackCardHtml(track, sourceListKey, idx) {
   `;
 }
 
+function renderTrackRowHtml(track, sourceListKey, idx) {
+  const isCurrent = getCurrentTrack()?.id === track.id;
+  const liked = isTrackLiked(track.id);
+  const sub = [track.artist, track.duration].filter(Boolean).join(" • ");
+  return `
+    <div class="aeri-track-row ${isCurrent ? "is-current" : ""}" data-track-idx="${idx}" data-source="${sourceListKey}">
+      <div class="aeri-track-thumb" data-action="play-card" data-source="${sourceListKey}" data-idx="${idx}">
+        ${
+          track.thumbnail
+            ? `<img src="${escapeHtml(track.thumbnail)}" alt="${escapeHtml(track.title)}" loading="lazy" />`
+            : `<div class="w-full h-full flex items-center justify-center text-zinc-600"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6Z"/></svg></div>`
+        }
+        <div class="aeri-track-play-overlay">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7Z"/></svg>
+        </div>
+      </div>
+
+      <div class="aeri-track-meta" data-action="play-card" data-source="${sourceListKey}" data-idx="${idx}">
+        <div class="aeri-track-title" title="${escapeHtml(track.title)}">${escapeHtml(track.title)}</div>
+        <div class="aeri-track-sub">${escapeHtml(sub)}</div>
+      </div>
+
+      <div class="aeri-row-actions">
+        <button
+          type="button"
+          data-action="toggle-like"
+          data-source="${sourceListKey}"
+          data-idx="${idx}"
+          title="${liked ? "Quitar de Tus Me Gusta" : "Guardar en Tus Me Gusta"}"
+          class="aeri-icon-btn ${liked ? "liked" : ""}"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="${liked ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2">
+            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" stroke-linejoin="round"/>
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          data-action="more-menu"
+          data-source="${sourceListKey}"
+          data-idx="${idx}"
+          title="Más opciones"
+          class="aeri-icon-btn"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+            <circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function renderAeriCardHtml(track, sourceListKey, idx) {
+  const isCurrent = getCurrentTrack()?.id === track.id;
+  return `
+    <div class="aeri-card ${isCurrent ? "is-current" : ""}" data-track-idx="${idx}" data-source="${sourceListKey}">
+      <div class="aeri-card-art" data-action="play-card" data-source="${sourceListKey}" data-idx="${idx}">
+        ${
+          track.thumbnail
+            ? `<img src="${escapeHtml(track.thumbnail)}" alt="${escapeHtml(track.title)}" loading="lazy" />`
+            : `<div class="w-full h-full flex items-center justify-center text-zinc-600"><svg class="w-10 h-10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6Z"/></svg></div>`
+        }
+        <button
+          type="button"
+          data-action="play-card"
+          data-source="${sourceListKey}"
+          data-idx="${idx}"
+          title="Reproducir"
+          class="aeri-card-play"
+        >
+          <svg class="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7Z"/></svg>
+        </button>
+      </div>
+
+      <div class="aeri-card-foot">
+        <div class="min-w-0 flex-1" data-action="play-card" data-source="${sourceListKey}" data-idx="${idx}">
+          <div class="text-sm font-semibold truncate ${isCurrent ? "accent-text" : "text-white"}" title="${escapeHtml(track.title)}">
+            ${escapeHtml(track.title)}
+          </div>
+          <div class="text-xs text-zinc-400 truncate mt-0.5">${escapeHtml(track.artist)}</div>
+        </div>
+        <button
+          type="button"
+          data-action="more-menu"
+          data-source="${sourceListKey}"
+          data-idx="${idx}"
+          title="Más opciones"
+          class="aeri-icon-btn -mr-1.5 -mt-0.5"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+            <circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  `;
+}
+
 function bindTrackCardEvents(container, tracks) {
-  container.querySelectorAll(".theme-card").forEach((card) => {
+  container.querySelectorAll(".theme-card, .aeri-track-row, .aeri-card").forEach((card) => {
     const playBtn = card.querySelector("[data-action='play-card']");
     if (!playBtn) return;
     const idx = Number(playBtn.dataset.idx);
@@ -275,6 +374,17 @@ function bindTrackCardEvents(container, tracks) {
       if (tracks[idx]) {
         e.preventDefault();
         openTrackContextMenu(tracks[idx], e.clientX, e.clientY);
+      }
+    });
+  });
+
+  container.querySelectorAll("[data-action='more-menu']").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const idx = Number(btn.dataset.idx);
+      const rect = btn.getBoundingClientRect();
+      if (tracks[idx]) {
+        openTrackContextMenu(tracks[idx], rect.left - 180, rect.bottom + 6);
       }
     });
   });
@@ -371,13 +481,16 @@ export function renderRecommendationsShelves() {
   container.innerHTML = state.recommendations
     .map(
       (section, sIdx) => `
-        <div class="space-y-3.5" data-rec-section="${sIdx}">
-          <div>
-            <h2 class="text-xl font-bold tracking-tight">${escapeHtml(section.title)}</h2>
-            <p class="text-xs text-zinc-400 mt-0.5">${escapeHtml(section.subtitle)}</p>
+        <div class="space-y-2" data-rec-section="${sIdx}">
+          <div class="aeri-section-head">
+            <div class="min-w-0">
+              <h2 class="text-xl font-bold tracking-tight truncate">${escapeHtml(section.title)}</h2>
+              <p class="text-xs text-zinc-400 mt-0.5 truncate">${escapeHtml(section.subtitle)}</p>
+            </div>
+            <button type="button" data-play-all-section="${sIdx}" class="aeri-play-all-btn">Reproducir todo</button>
           </div>
-          <div class="rec-shelf-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4">
-            ${section.tracks.map((t, i) => renderTrackCardHtml(t, `rec_${sIdx}`, i)).join("")}
+          <div class="rec-shelf-grid aeri-rec-grid">
+            ${section.tracks.slice(0, 12).map((t, i) => renderTrackRowHtml(t, `rec_${sIdx}`, i)).join("")}
           </div>
         </div>
       `
@@ -391,6 +504,11 @@ export function renderRecommendationsShelves() {
     if (section && grid) {
       bindTrackCardEvents(grid, section.tracks);
     }
+    el.querySelector("[data-play-all-section]")?.addEventListener("click", () => {
+      if (section?.tracks?.length) {
+        playListFromIndex(section.tracks, 0);
+      }
+    });
   });
 }
 
@@ -495,7 +613,7 @@ export function renderHomeView() {
     `;
   } else {
     const recent = state.library.history.slice(0, 15);
-    histGrid.innerHTML = recent.map((t, i) => renderTrackCardHtml(t, "history", i)).join("");
+    histGrid.innerHTML = recent.map((t, i) => renderAeriCardHtml(t, "history", i)).join("");
     bindTrackCardEvents(histGrid, recent);
   }
 }
@@ -1087,13 +1205,19 @@ export function openTrackContextMenu(track, clientX, clientY) {
 
   state.contextTrack = { ...track };
   const liked = isTrackLiked(track.id);
-  if (dom["ctx-like"]) {
-    dom["ctx-like"].textContent = liked ? "💔 Quitar de Tus Me Gusta" : "❤️ Guardar en Tus Me Gusta";
+  const labelEl = document.getElementById("ctx-like-label");
+  const iconEl = document.getElementById("ctx-like-icon");
+  if (labelEl) {
+    labelEl.textContent = liked ? "Quitar de Tus Me Gusta" : "Guardar en Tus Me Gusta";
+  }
+  if (iconEl) {
+    iconEl.setAttribute("fill", liked ? "currentColor" : "none");
   }
 
   menu.classList.remove("hidden");
-  const menuW = 225;
-  const menuH = 270;
+  const rect = menu.getBoundingClientRect();
+  const menuW = rect.width || 225;
+  const menuH = rect.height || 270;
   const left = Math.min(clientX, window.innerWidth - menuW - 8);
   const top = Math.min(clientY, window.innerHeight - menuH - 8);
   menu.style.left = `${Math.max(8, left)}px`;
