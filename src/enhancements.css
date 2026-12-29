@@ -449,8 +449,11 @@ button, a {
 }
 
 @media (max-width: 768px) {
+  html,
   body {
     background-color: #000000 !important;
+    overflow-x: hidden !important;
+    max-width: 100vw !important;
   }
 
   /* Flat edge-to-edge shell (no boxed panels or gaps) */
@@ -587,10 +590,49 @@ button, a {
     padding: 1rem !important;
   }
 
-  /* Immersive full-screen player safe areas */
+  /* Immersive full-screen player safe areas + always-visible back/close button */
   #immersive-overlay {
-    padding-top: env(safe-area-inset-top, 0px);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-top: 0 !important;
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px) !important;
+  }
+
+  .immersive-topbar {
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px 10px !important;
+    gap: 8px !important;
+    flex-wrap: nowrap !important;
+  }
+
+  .immersive-viz-label,
+  #immersive-fullscreen-btn {
+    display: none !important;
+  }
+
+  .immersive-viz-group {
+    gap: 4px !important;
+  }
+
+  .viz-mode-btn {
+    padding: 6px 10px !important;
+    font-size: 11px !important;
+  }
+
+  #immersive-lyrics-toggle {
+    padding: 6px 11px !important;
+    font-size: 12px !important;
+  }
+
+  #immersive-close-btn {
+    width: 38px !important;
+    height: 38px !important;
+    padding: 0 !important;
+    background: rgba(255, 255, 255, 0.18) !important;
+  }
+
+  /* Prevent iOS WKWebView automatic zoom-in when tapping any text input */
+  input:not([type="range"]):not([type="checkbox"]):not([type="color"]),
+  textarea,
+  select {
+    font-size: 16px !important;
   }
 
   /* Aeri-style slim docked mini-player with full-width top progress bar */
@@ -746,6 +788,16 @@ button, a {
     flex-direction: column !important;
     gap: 0.2rem !important;
   }
+}
+
+/* Keep autofilled email/password inputs dark across iOS WebKit & Chromium */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #ffffff !important;
+  -webkit-box-shadow: 0 0 0px 1000px #18181b inset !important;
+  caret-color: #ffffff !important;
+  transition: background-color 5000s ease-in-out 0s;
 }
 
 /* ---------------- SMOOTH UI ANIMATIONS & TACTILE FEEDBACK ---------------- */

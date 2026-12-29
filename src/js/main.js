@@ -490,6 +490,20 @@ function setupEvents() {
     openImmersiveMode();
   });
   dom["immersive-close-btn"].addEventListener("click", closeImmersiveMode);
+  // Swipe down gesture on mobile to close fullscreen player naturally
+  let touchStartY = null;
+  dom["immersive-overlay"]?.addEventListener("touchstart", (e) => {
+    if (e.target.closest("input, #immersive-lyrics-content")) return;
+    touchStartY = e.touches?.[0]?.clientY ?? null;
+  }, { passive: true });
+  dom["immersive-overlay"]?.addEventListener("touchend", (e) => {
+    if (touchStartY === null) return;
+    const endY = e.changedTouches?.[0]?.clientY ?? touchStartY;
+    if (endY - touchStartY > 90) {
+      closeImmersiveMode();
+    }
+    touchStartY = null;
+  }, { passive: true });
   dom["immersive-lyrics-toggle"]?.addEventListener("click", toggleImmersiveLyrics);
   dom["immersive-fullscreen-btn"].addEventListener("click", () => {
     if (document.fullscreenElement) {

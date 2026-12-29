@@ -37,8 +37,8 @@ use models::{
     UpdateCheckResult, UserProfile,
 };
 use music_provider::{
-    provider_match_spotify_track, provider_resolve_stream_url, provider_search_tracks,
-    spawn_provider_preload,
+    import_youtube_playlist_http, provider_match_spotify_track, provider_resolve_stream_url,
+    provider_search_tracks, spawn_provider_preload,
 };
 use recommendations::{fetch_radio_tracks, get_or_refresh_recommendations};
 use repair::run_repair_and_diagnostics;
@@ -189,12 +189,14 @@ async fn import_spotify_playlist(url: String) -> Result<ImportedPlaylist, String
 async fn import_youtube_playlist_url(url: String) -> Result<ImportedPlaylist, String> {
     #[cfg(desktop)]
     {
-        import_youtube_playlist(&url).await
+        match import_youtube_playlist(&url).await {
+            Ok(pl) => Ok(pl),
+            Err(_) => import_youtube_playlist_http(&url).await,
+        }
     }
     #[cfg(not(desktop))]
     {
-        let _ = url;
-        Err("En iPhone puedes importar listas de Spotify o sincronizarlas desde tu PC con tu cuenta en la nube.".to_string())
+        import_youtube_playlist_http(&url).await
     }
 }
 

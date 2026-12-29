@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{Mutex, RwLock};
 
-use crate::models::Track;
+use crate::models::{ImportedPlaylist, Track};
 use crate::ytdlp::{
     format_duration_mm_ss, is_valid_video_id, CachedStream, CACHE_TTL,
 };
@@ -589,6 +589,302 @@ pub fn spawn_provider_preload(
         let mut set = inflight.lock().await;
         set.remove(&video_id);
     });
+}
+
+/// Extracts a YouTube playlist ID (`list=...`) from a YouTube or YouTube Music URL (or raw ID).
+fn extract_youtube_playlist_id(input: &str) -> Option<String> {
+    let trimmed = input.trim();
+    if let Some(idx) = trimmed.find("list=") {
+        let rest = &trimmed[idx + 5..];
+        let id = rest.split(['&', '#', '/', ' ']).next().unwrap_or("").trim();
+        if !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+            return Some(id.to_string());
+        }
+    }
+    if (trimmed.starts_with("PL") || trimmed.starts_with("OLAK5uy_") || trimmed.starts_with("RD"))
+        && trimmed.len() >= 10
+        && trimmed.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return Some(trimmed.to_string());
+    }
+    None
+}
+
+fn collect_playlist_video_renderers(
+    val: &serde_json::Value,
+    out: &mut Vec<Track>,
+    seen: &mut HashSet<String>,
+    cont_token: &mut Option<String>,
+    max_tracks: usize,
+) {
+    if out.len() >= max_tracks {
+        return;
+    }
+    match val {
+        serde_json::Value::Object(map) => {
+            if let Some(pvr) = map.get("playlistVideoRenderer") {
+                if let Some(id) = pvr.get("videoId").and_then(|v| v.as_str()) {
+                    if is_valid_video_id(id) && seen.insert(id.to_string()) {
+                        let title = pvr
+                            .pointer("/title/runs/0/text")
+                            .or_else(|| pvr.pointer("/title/simpleText"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("Sin título")
+                            .to_string();
+                        let artist = pvr
+                            .pointer("/shortBylineText/runs/0/text")
+                            .or_else(|| pvr.pointer("/longBylineText/runs/0/text"))
+                            .and_then(|v| v.as_str())
+                            .filter(|s| !s.trim().is_empty())
+                            .unwrap_or("Artista desconocido")
+                            .to_string();
+                        let (duration, duration_secs) = pvr
+                            .get("lengthSeconds")
+                            .and_then(|v| v.as_str())
+                            .and_then(|s| s.parse::<f64>().ok())
+                            .map(|s| format_duration_mm_ss(Some(s)))
+                            .unwrap_or_else(|| {
+                                let txt = pvr
+                                    .pointer("/lengthText/simpleText")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("");
+                                parse_duration_text(txt)
+                            });
+                        let thumbnail = format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg");
+                        out.push(Track {
+                            id: id.to_string(),
+                            title,
+                            artist,
+                            duration,
+                            duration_secs,
+                            thumbnail,
+                        });
+                    }
+                }
+            }
+            if let Some(ppvr) = map.get("playlistPanelVideoRenderer") {
+                if let Some(id) = ppvr.get("videoId").and_then(|v| v.as_str()) {
+                    if is_valid_video_id(id) && seen.insert(id.to_string()) {
+                        let title = ppvr
+                            .pointer("/title/simpleText")
+                            .or_else(|| ppvr.pointer("/title/runs/0/text"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("Sin título")
+                            .to_string();
+                        let artist = ppvr
+                            .pointer("/shortBylineText/runs/0/text")
+                            .or_else(|| ppvr.pointer("/longBylineText/runs/0/text"))
+                            .and_then(|v| v.as_str())
+                            .filter(|s| !s.trim().is_empty())
+                            .unwrap_or("Artista desconocido")
+                            .to_string();
+                        let dur_txt = ppvr
+                            .pointer("/lengthText/simpleText")
+                            .or_else(|| ppvr.pointer("/lengthText/runs/0/text"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("");
+                        let (duration, duration_secs) = parse_duration_text(dur_txt);
+                        let thumbnail = format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg");
+                        out.push(Track {
+                            id: id.to_string(),
+                            title,
+                            artist,
+                            duration,
+                            duration_secs,
+                            thumbnail,
+                        });
+                    }
+                }
+            }
+            if cont_token.is_none() {
+                if let Some(tok) = map
+                    .get("continuationCommand")
+                    .and_then(|c| c.get("token"))
+                    .and_then(|v| v.as_str())
+                {
+                    if !tok.is_empty() {
+                        *cont_token = Some(tok.to_string());
+                    }
+                } else if let Some(tok) = map
+                    .get("nextContinuationData")
+                    .and_then(|c| c.get("continuation"))
+                    .and_then(|v| v.as_str())
+                {
+                    if !tok.is_empty() {
+                        *cont_token = Some(tok.to_string());
+                    }
+                }
+            }
+            for child in map.values() {
+                if out.len() >= max_tracks {
+                    break;
+                }
+                collect_playlist_video_renderers(child, out, seen, cont_token, max_tracks);
+            }
+        }
+        serde_json::Value::Array(arr) => {
+            for item in arr {
+                if out.len() >= max_tracks {
+                    break;
+                }
+                collect_playlist_video_renderers(item, out, seen, cont_token, max_tracks);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Pure-HTTP YouTube / YouTube Music playlist importer (works on iPhone, Android, macOS, Windows with zero binaries).
+pub async fn import_youtube_playlist_http(url: &str) -> Result<ImportedPlaylist, String> {
+    let list_id = extract_youtube_playlist_id(url).ok_or_else(|| {
+        "Enlace de lista de YouTube no válido. Copia el enlace completo de la playlist (debe incluir \"list=\").".to_string()
+    })?;
+
+    let client = build_http_client()?;
+    let mut name = String::new();
+    let mut tracks: Vec<Track> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let max_tracks = 500usize;
+
+    // 1. Primary: InnerTube browse (ANDROID) returns playlist metadata + playlistVideoRenderer + continuations
+    let browse_url = "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false";
+    let android_ctx = serde_json::json!({
+        "client": {
+            "clientName": "ANDROID",
+            "clientVersion": "20.10.38",
+            "androidSdkVersion": 34,
+            "hl": "es",
+            "gl": "ES"
+        }
+    });
+
+    if let Ok(resp) = client
+        .post(browse_url)
+        .header(
+            "User-Agent",
+            "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+        )
+        .header("Content-Type", "application/json")
+        .json(&serde_json::json!({
+            "context": android_ctx,
+            "browseId": format!("VL{list_id}")
+        }))
+        .send()
+        .await
+    {
+        if resp.status().is_success() {
+            if let Ok(json) = resp.json::<serde_json::Value>().await {
+                if let Some(t) = json
+                    .pointer("/metadata/playlistMetadataRenderer/title")
+                    .or_else(|| json.pointer("/header/playlistHeaderRenderer/title/simpleText"))
+                    .or_else(|| json.pointer("/header/pageHeaderRenderer/pageTitle"))
+                    .and_then(|v| v.as_str())
+                {
+                    name = t.trim().to_string();
+                }
+
+                let mut next_tok: Option<String> = None;
+                collect_playlist_video_renderers(&json, &mut tracks, &mut seen, &mut next_tok, max_tracks);
+
+                // Follow up to 4 continuation pages (~500 tracks max)
+                for _ in 0..4 {
+                    if tracks.len() >= max_tracks {
+                        break;
+                    }
+                    let Some(tok) = next_tok.take() else {
+                        break;
+                    };
+                    let Ok(c_resp) = client
+                        .post(browse_url)
+                        .header(
+                            "User-Agent",
+                            "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+                        )
+                        .header("Content-Type", "application/json")
+                        .json(&serde_json::json!({
+                            "context": android_ctx,
+                            "continuation": tok
+                        }))
+                        .send()
+                        .await
+                    else {
+                        break;
+                    };
+                    if !c_resp.status().is_success() {
+                        break;
+                    }
+                    let Ok(c_json) = c_resp.json::<serde_json::Value>().await else {
+                        break;
+                    };
+                    let prev_len = tracks.len();
+                    collect_playlist_video_renderers(&c_json, &mut tracks, &mut seen, &mut next_tok, max_tracks);
+                    if tracks.len() == prev_len {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Fallback: InnerTube next (WEB) handles Mixes/RD... and playlists where browse returns no items
+    if tracks.is_empty() {
+        let next_url = "https://www.youtube.com/youtubei/v1/next?prettyPrint=false";
+        if let Ok(resp) = client
+            .post(next_url)
+            .header("User-Agent", "Mozilla/5.0")
+            .header("Content-Type", "application/json")
+            .json(&serde_json::json!({
+                "context": {
+                    "client": {
+                        "clientName": "WEB",
+                        "clientVersion": "2.20260708.00.00",
+                        "hl": "es",
+                        "gl": "ES"
+                    }
+                },
+                "playlistId": list_id
+            }))
+            .send()
+            .await
+        {
+            if resp.status().is_success() {
+                if let Ok(json) = resp.json::<serde_json::Value>().await {
+                    if name.is_empty() {
+                        if let Some(t) = json
+                            .pointer("/contents/twoColumnWatchNextResults/playlist/playlist/title")
+                            .and_then(|v| v.as_str())
+                        {
+                            name = t.trim().to_string();
+                        }
+                    }
+                    let mut dummy: Option<String> = None;
+                    collect_playlist_video_renderers(&json, &mut tracks, &mut seen, &mut dummy, max_tracks);
+                }
+            }
+        }
+    }
+
+    if tracks.is_empty() {
+        return Err(
+            "No se encontraron canciones en esa lista de YouTube. Comprueba que la playlist sea pública o no listada.".to_string(),
+        );
+    }
+
+    let cover = tracks
+        .first()
+        .map(|t| t.thumbnail.clone())
+        .unwrap_or_default();
+    if name.is_empty() {
+        name = "Playlist de YouTube".to_string();
+    }
+
+    Ok(ImportedPlaylist {
+        name,
+        cover,
+        tracks,
+        source: "youtube".to_string(),
+        warning: None,
+    })
 }
 
 /// Unified MusicProvider stream resolver: uses `yt-dlp` on desktop with direct InnerTube fallback,
