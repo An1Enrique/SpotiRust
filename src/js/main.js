@@ -112,9 +112,17 @@ function switchView(viewName, playlistId = null) {
   }
 
   dom["view-home"].classList.toggle("hidden", viewName !== "home");
+  dom["view-home"].classList.toggle("hidden", viewName !== "home");
   dom["view-search"].classList.toggle("hidden", viewName !== "search");
   dom["view-playlist"].classList.toggle("hidden", viewName !== "playlist");
   dom["view-customize"].classList.toggle("hidden", viewName !== "customize");
+
+  const activeViewEl = dom[`view-${viewName}`];
+  if (activeViewEl) {
+    activeViewEl.classList.remove("view-animate-in");
+    void activeViewEl.offsetWidth;
+    activeViewEl.classList.add("view-animate-in");
+  }
 
   dom["topbar-search-wrap"].classList.toggle("hidden", viewName !== "search");
   dom["view-title-badge"].classList.toggle("hidden", viewName === "search");
@@ -433,8 +441,11 @@ function setupEvents() {
   });
   audio.addEventListener("error", async () => {
     if (!audio.src) return;
+    if (state.lastHandledErrorToken === state.playRequestToken) return;
+    const errToken = state.playRequestToken;
     const recovered = await retryCurrentTrackFreshStream();
-    if (recovered) return;
+    if (recovered || errToken !== state.playRequestToken) return;
+    state.lastHandledErrorToken = errToken;
     state.isResolvingStream = false;
     state.isPlaying = false;
     updatePlayerControlsUI();

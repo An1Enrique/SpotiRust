@@ -644,7 +644,14 @@ export async function playQueueIndex(index, { pushHistory = true, startPosition 
       audio.removeAttribute("crossorigin");
     }
     audio.src = streamUrl;
-    audio.currentTime = startPosition > 0 ? startPosition : 0;
+    if (startPosition > 0) {
+      const seekOnReady = () => {
+        if (token === state.playRequestToken && Number.isFinite(audio.duration) && audio.duration > startPosition) {
+          audio.currentTime = startPosition;
+        }
+      };
+      audio.addEventListener("loadedmetadata", seekOnReady, { once: true });
+    }
     triggerFadeInIfCrossfade();
     await audio.play();
 
@@ -658,6 +665,7 @@ export async function playQueueIndex(index, { pushHistory = true, startPosition 
     hooks.onViewsNeedTrackHighlight();
   } catch (err) {
     if (token !== state.playRequestToken) return;
+    state.lastHandledErrorToken = token;
     state.isResolvingStream = false;
     state.isPlaying = false;
     updatePlayerControlsUI();
@@ -690,7 +698,17 @@ export async function retryCurrentTrackFreshStream() {
       audio.removeAttribute("crossorigin");
     }
     audio.src = freshUrl;
-    if (resumePos > 1) audio.currentTime = resumePos;
+    if (resumePos > 1) {
+      audio.addEventListener(
+        "loadedmetadata",
+        () => {
+          if (Number.isFinite(audio.duration) && audio.duration > resumePos) {
+            audio.currentTime = resumePos;
+          }
+        },
+        { once: true }
+      );
+    }
     await audio.play();
     state.isResolvingStream = false;
     state.isPlaying = true;
@@ -764,7 +782,9 @@ export function togglePlayPause() {
     return;
   }
 
-  ensureWebAudioGraph();
+  if (audio.src.startsWith("http://127.0.0.1")) {
+    ensureWebAudioGraph();
+  }
   if (audio.paused) {
     audio.play().catch((err) => showToast(`No se pudo reanudar: ${err}`, true));
   } else {

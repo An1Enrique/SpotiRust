@@ -270,8 +270,11 @@ function renderTrackRowHtml(track, sourceListKey, idx) {
   const isCurrent = getCurrentTrack()?.id === track.id;
   const liked = isTrackLiked(track.id);
   const sub = [track.artist, track.duration].filter(Boolean).join(" • ");
+  const eqIndicator = isCurrent
+    ? `<div class="eq-bars ${state.isPlaying ? "is-playing" : ""}" aria-hidden="true"><span></span><span></span><span></span></div>`
+    : `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7Z"/></svg>`;
   return `
-    <div class="aeri-track-row ${isCurrent ? "is-current" : ""}" data-track-idx="${idx}" data-source="${sourceListKey}">
+    <div class="aeri-track-row ${isCurrent ? "is-current" : ""}" style="--stagger:${Math.min(idx, 12)}" data-track-idx="${idx}" data-source="${sourceListKey}">
       <div class="aeri-track-thumb" data-action="play-card" data-source="${sourceListKey}" data-idx="${idx}">
         ${
           track.thumbnail
@@ -279,7 +282,7 @@ function renderTrackRowHtml(track, sourceListKey, idx) {
             : `<div class="w-full h-full flex items-center justify-center text-zinc-600"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6Z"/></svg></div>`
         }
         <div class="aeri-track-play-overlay">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7Z"/></svg>
+          ${eqIndicator}
         </div>
       </div>
 
@@ -670,6 +673,7 @@ export function renderSearchView() {
   renderRecentSearches();
   const grid = dom["search-results-grid"];
   if (state.isSearching) {
+    grid.classList.remove("search-rows-mobile");
     dom["search-status-title"].textContent = `Buscando "${state.searchQuery}"...`;
     dom["search-count-badge"].textContent = "";
     grid.innerHTML = Array.from({ length: 10 })
@@ -687,6 +691,7 @@ export function renderSearchView() {
   }
 
   if (!state.searchQuery) {
+    grid.classList.remove("search-rows-mobile");
     dom["search-status-title"].textContent = "Buscar música";
     dom["search-count-badge"].textContent = "";
     grid.innerHTML = `
@@ -699,6 +704,7 @@ export function renderSearchView() {
   }
 
   if (state.searchResults.length === 0) {
+    grid.classList.remove("search-rows-mobile");
     dom["search-status-title"].textContent = `Sin resultados para "${state.searchQuery}"`;
     dom["search-count-badge"].textContent = "0 canciones";
     grid.innerHTML = `
@@ -711,7 +717,13 @@ export function renderSearchView() {
 
   dom["search-status-title"].textContent = `Resultados para "${state.searchQuery}"`;
   dom["search-count-badge"].textContent = `${state.searchResults.length} canciones`;
-  grid.innerHTML = state.searchResults.map((t, i) => renderTrackCardHtml(t, "search", i)).join("");
+  const isMobile = window.innerWidth <= 768;
+  grid.classList.toggle("search-rows-mobile", isMobile);
+  grid.innerHTML = state.searchResults
+    .map((t, i) =>
+      isMobile ? renderTrackRowHtml(t, "search", i) : renderTrackCardHtml(t, "search", i)
+    )
+    .join("");
   bindTrackCardEvents(grid, state.searchResults);
 }
 

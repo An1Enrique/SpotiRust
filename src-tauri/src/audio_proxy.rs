@@ -156,7 +156,7 @@ async fn handle_connection(
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
-        .unwrap_or("audio/webm");
+        .unwrap_or("audio/mp4");
 
     let mut head = format!(
         "HTTP/1.1 {status_code} {status_reason}\r\n\

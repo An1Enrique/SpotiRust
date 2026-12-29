@@ -163,7 +163,7 @@ fn pick_best_audio_from_innertube_player(json: &serde_json::Value) -> Option<Str
         .pointer("/streamingData/formats")
         .and_then(|v| v.as_array());
 
-    // 1. Prefer highest-bitrate audio-only direct HTTPS stream (m4a / mp4a works on both Android & iOS!)
+    // 1. Prefer highest-bitrate direct audio/mp4 (AAC-LC M4A works natively on iOS, Android, macOS & Windows)
     if let Some(arr) = adaptive {
         let best_mp4a = arr
             .iter()
@@ -183,7 +183,35 @@ fn pick_best_audio_from_innertube_player(json: &serde_json::Value) -> Option<Str
         if let Some((_, url)) = best_mp4a {
             return Some(url);
         }
+    }
 
+    // 2. Fallback to muxed mp4 stream (H.264/AAC — natively supported everywhere)
+    if let Some(arr) = formats {
+        for f in arr {
+            let mime = f.get("mimeType").and_then(|m| m.as_str()).unwrap_or("");
+            if mime.starts_with("video/mp4") || mime.starts_with("audio/mp4") {
+                if let Some(url) = f.get("url").and_then(|u| u.as_str()) {
+                    if url.starts_with("http") {
+                        return Some(url.to_string());
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. On iOS/mobile prefer HLS manifest over WebM/Opus (WKWebView throws NotSupportedError on WebM)
+    #[cfg(not(desktop))]
+    if let Some(hls) = json
+        .pointer("/streamingData/hlsManifestUrl")
+        .and_then(|v| v.as_str())
+        .filter(|s| s.starts_with("http"))
+    {
+        return Some(hls.to_string());
+    }
+
+    // 4. Last resort: any audio/* stream (WebM/Opus works on desktop/Android)
+    #[cfg(desktop)]
+    if let Some(arr) = adaptive {
         let best_any_audio = arr
             .iter()
             .filter_map(|f| {
@@ -201,17 +229,6 @@ fn pick_best_audio_from_innertube_player(json: &serde_json::Value) -> Option<Str
             .max_by_key(|(b, _)| *b);
         if let Some((_, url)) = best_any_audio {
             return Some(url);
-        }
-    }
-
-    // 2. Fallback to muxed mp4 stream if adaptive URLs weren't present
-    if let Some(arr) = formats {
-        for f in arr {
-            if let Some(url) = f.get("url").and_then(|u| u.as_str()) {
-                if url.starts_with("http") {
-                    return Some(url.to_string());
-                }
-            }
         }
     }
 
@@ -238,18 +255,18 @@ pub async fn resolve_stream_url_innertube(
 
     let client = build_http_client()?;
 
-    // Try ANDROID_VR first, then IOS — both return clean direct audio/mp4 HTTPS streams compatible with Android & iOS
+    // Try IOS_PRODUCER first (returns unrestricted full-file audio/mp4 + HLS without PO token 1MB cutoff),
+    // then IOS and ANDROID_VR as fallbacks.
     let client_configs = [
         (
-            "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
             serde_json::json!({
-                "clientName": "ANDROID_VR",
-                "clientVersion": "1.60.19",
-                "deviceMake": "Oculus",
-                "deviceModel": "Quest 3",
-                "osName": "Android",
-                "osVersion": "12L",
-                "androidSdkVersion": 32,
+                "clientName": "IOS_PRODUCER",
+                "clientVersion": "0.147.945",
+                "deviceMake": "Apple",
+                "deviceModel": "iPhone16,2",
+                "osName": "iPhone",
+                "osVersion": "18.3.2.22D82",
                 "hl": "es",
                 "gl": "ES"
             }),
@@ -263,6 +280,20 @@ pub async fn resolve_stream_url_innertube(
                 "deviceModel": "iPhone16,2",
                 "osName": "iPhone",
                 "osVersion": "18.2.0.22C152",
+                "hl": "es",
+                "gl": "ES"
+            }),
+        ),
+        (
+            "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            serde_json::json!({
+                "clientName": "ANDROID_VR",
+                "clientVersion": "1.65.10",
+                "deviceMake": "Oculus",
+                "deviceModel": "Quest 3",
+                "osName": "Android",
+                "osVersion": "12L",
+                "androidSdkVersion": 32,
                 "hl": "es",
                 "gl": "ES"
             }),
