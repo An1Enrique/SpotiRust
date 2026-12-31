@@ -535,6 +535,78 @@ body.is-ios [data-ios-hide="true"] {
   #view-search,
   #view-customize {
     padding: 14px 14px 28px !important;
+    overflow-x: clip !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  #view-playlist {
+    overflow-x: clip !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  #view-container {
+    overflow-x: hidden !important;
+    overscroll-behavior-x: none !important;
+    touch-action: pan-y !important;
+    max-width: 100% !important;
+  }
+
+  #home-recommendations-container,
+  [data-rec-section],
+  .aeri-section,
+  .aeri-section-head,
+  .aeri-section-head > div,
+  .aeri-rec-grid,
+  .aeri-track-row {
+    overflow-x: clip !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  .aeri-section-head > div {
+    flex: 1 1 100% !important;
+  }
+
+  /* No horizontal sliders on mobile — clean vertical layout only ("solo tirar para abajo") */
+  .aeri-chips-row {
+    flex-wrap: wrap !important;
+    overflow-x: visible !important;
+    gap: 0.45rem !important;
+    padding-bottom: 0 !important;
+  }
+
+  .aeri-section-head {
+    flex-wrap: wrap !important;
+    gap: 0.45rem !important;
+  }
+
+  .aeri-section-head h2,
+  #view-search h2 {
+    max-width: 100% !important;
+    white-space: normal !important;
+    word-break: break-word !important;
+    font-size: 1.05rem !important;
+    line-height: 1.22 !important;
+  }
+
+  .aeri-carousel {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0.7rem !important;
+    overflow-x: visible !important;
+    padding-bottom: 0 !important;
+    scroll-snap-type: none !important;
+  }
+
+  .aeri-card {
+    flex: none !important;
+    width: 100% !important;
+    min-width: 0 !important;
   }
 
   #view-home {
@@ -564,10 +636,6 @@ body.is-ios [data-ios-hide="true"] {
     background: rgba(var(--accent-rgb), 0.16) !important;
   }
 
-  .aeri-card {
-    flex: 0 0 144px;
-  }
-
   .aeri-card-play {
     display: none !important;
   }
@@ -591,29 +659,35 @@ body.is-ios [data-ios-hide="true"] {
     display: none !important;
   }
 
-  /* Full-height iPhone slide-over Persona Menu + Pixel Squad + Library Drawer */
+  /* Persona Menu as the PRIMARY full-width main screen on iPhone */
   #sidebar-shell {
-    position: fixed !important;
-    top: 0 !important;
-    bottom: 0 !important;
-    left: 0 !important;
-    z-index: 48 !important;
-    width: min(21.5rem, calc(100vw - 2.2rem)) !important;
-    height: 100dvh !important;
-    max-height: 100dvh !important;
-    padding: calc(env(safe-area-inset-top, 0px) + 8px) 8px calc(env(safe-area-inset-bottom, 0px) + 12px) !important;
+    display: none !important;
+  }
+
+  body.mobile-menu-screen #center-panel {
+    display: none !important;
+  }
+
+  body.mobile-menu-screen #sidebar-shell {
+    display: flex !important;
+    position: relative !important;
+    inset: auto !important;
+    flex: 1 1 0% !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    transform: none !important;
+    padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 14px !important;
     overflow-y: auto !important;
     overflow-x: hidden !important;
-    transform: translateX(-108%);
-    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    border-right: none !important;
+    box-shadow: none !important;
+    z-index: 15 !important;
   }
 
-  #sidebar-shell.mobile-open {
-    transform: translateX(0);
-  }
-
-  #sidebar-shell > .theme-panel:last-child {
-    min-height: 240px;
+  body.mobile-menu-screen #sidebar-shell > .theme-panel:last-child {
+    min-height: 220px;
     flex-shrink: 0;
   }
 

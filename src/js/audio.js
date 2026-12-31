@@ -71,9 +71,10 @@ export function triggerFadeInIfCrossfade() {
 export function handleCrossfadeTick(currentTime, duration) {
   const secs = Number(state.config.crossfade_secs || 0);
   if (secs <= 0 || !state.isPlaying || state.repeatMode === "one") return;
-  if (!Number.isFinite(duration) || duration < secs + 4) return;
+  const effectiveDur = getEffectiveTrackDuration(dom["audio-player"], getCurrentTrack()) || duration;
+  if (!Number.isFinite(effectiveDur) || effectiveDur < secs + 4) return;
 
-  const remaining = duration - currentTime;
+  const remaining = effectiveDur - currentTime;
   const current = getCurrentTrack();
   if (!current) return;
   const trackKey = `${state.queueIndex}:${current.id}`;
@@ -339,6 +340,33 @@ export function installIosAudioUnlock() {
 
 /* ---------------- MEDIA SESSION API (KEYBOARD KEYS, WINDOWS & IPHONE LOCK SCREEN) ---------------- */
 
+/**
+ * Returns the true playable duration in seconds, guarding against the iOS AVFoundation
+ * fragmented-MP4 bug where `audio.duration` is occasionally reported as 2x the real length.
+ */
+export function getEffectiveTrackDuration(audio = dom["audio-player"], track = getCurrentTrack()) {
+  const rawDur = audio && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+  let expected = Number(track?.duration_secs) || 0;
+  if (!expected && typeof track?.duration === "string" && track.duration.includes(":")) {
+    const parts = track.duration.split(":").map((p) => Number(p));
+    if (parts.length === 2 && parts.every((n) => Number.isFinite(n))) {
+      expected = parts[0] * 60 + parts[1];
+    } else if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) {
+      expected = parts[0] * 3600 + parts[1] * 60 + parts[2];
+    }
+  }
+  if (expected > 10 && rawDur > expected * 1.65) {
+    return expected;
+  }
+  return rawDur || expected || 0;
+}
+
+export function isDoubledDurationBug(audio = dom["audio-player"], track = getCurrentTrack()) {
+  const rawDur = audio && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+  const eff = getEffectiveTrackDuration(audio, track);
+  return eff > 10 && rawDur > eff * 1.65;
+}
+
 let lastPositionSyncMs = 0;
 
 export function updateMediaSessionPositionState(force = false) {
@@ -348,12 +376,13 @@ export function updateMediaSessionPositionState(force = false) {
   const now = Date.now();
   if (!force && now - lastPositionSyncMs < 1000) return;
   const audio = dom["audio-player"];
-  if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
-  const position = Math.max(0, Math.min(audio.duration, Number(audio.currentTime) || 0));
+  const duration = getEffectiveTrackDuration(audio, getCurrentTrack());
+  if (!audio || duration <= 0) return;
+  const position = Math.max(0, Math.min(duration, Number(audio.currentTime) || 0));
   lastPositionSyncMs = now;
   try {
     navigator.mediaSession.setPositionState({
-      duration: audio.duration,
+      duration,
       playbackRate: audio.playbackRate || 1,
       position,
     });

@@ -2972,6 +2972,20 @@ body[data-persona-theme="velvet"] .nav-btn.p5-ransom-btn.persona-nav-active .p5-
   padding: 0.55rem !important;
 }
 
+/* High-contrast secondary pills over the animated immersive visualizer */
+.immersive-sec-pill {
+  background: rgba(6, 8, 16, 0.82) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.24) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.immersive-sec-pill:hover {
+  background: rgba(20, 24, 38, 0.92) !important;
+  border-color: var(--accent) !important;
+}
+
 @media (max-width: 768px) {
   /* Persona Skewed Top-Left Menu Trigger on iPhone */
   .mobile-menu-btn {
@@ -2996,39 +3010,56 @@ body[data-persona-theme="velvet"] .nav-btn.p5-ransom-btn.persona-nav-active .p5-
     transform: skewX(-10deg) scale(0.92);
   }
 
-  /* Persona Slide-Over Drawer Backdrop & Theme Integration */
-  #sidebar-shell {
-    background: linear-gradient(180deg, color-mix(in srgb, var(--bg-base) 96%, #000) 0%, #050509 100%);
-    border-right: 3px solid var(--accent);
-    box-shadow: 14px 0 38px rgba(0, 0, 0, 0.85);
+  /* Persona Primary Main Menu Hub Screen on iPhone */
+  body.mobile-menu-screen #sidebar-shell {
+    background: transparent;
   }
 
-  #sidebar-shell .p5-menu-stage {
-    height: 226px !important;
+  body.mobile-menu-screen #sidebar-shell .p5-menu-stage {
+    height: 252px !important;
   }
 
-  #sidebar-shell .p5-word {
-    font-size: 1.78rem !important;
-    -webkit-text-stroke: 4px #000000;
+  body.mobile-menu-screen #sidebar-shell .p5-word {
+    font-size: 2.05rem !important;
+    -webkit-text-stroke: 4.5px #000000;
   }
 
-  #sidebar-shell .p5-protag-frame {
-    width: 152px !important;
-    height: 206px !important;
-    right: -10px !important;
+  body.mobile-menu-screen #sidebar-shell .p5-protag-frame {
+    width: 174px !important;
+    height: 232px !important;
+    right: -6px !important;
   }
 
-  #sidebar-shell .p5-action-stamp {
-    font-size: 1.45rem !important;
+  body.mobile-menu-screen #sidebar-shell .p5-action-stamp {
+    font-size: 1.55rem !important;
   }
 
-  #sidebar-shell .p5-pixel-gif-frame {
-    width: 64px !important;
-    height: 64px !important;
+  body.mobile-menu-screen #sidebar-shell .p5-pixel-gif-frame {
+    width: 70px !important;
+    height: 70px !important;
   }
 
-  #sidebar-shell .p5-pixel-kicker {
-    font-size: 0.98rem !important;
+  body.mobile-menu-screen #sidebar-shell .p5-pixel-kicker {
+    font-size: 1.05rem !important;
+  }
+
+  /* Prevent skewed Persona headers / chips from ever pushing horizontal overflow on mobile */
+  .aeri-section-head h2,
+  #view-search h2 {
+    transform: skewX(-4deg) !important;
+    box-shadow: 3px 3px 0 var(--accent), 5px 5px 0 #000000 !important;
+    padding: 0.2rem 0.65rem !important;
+  }
+
+  .aeri-chip {
+    font-size: 0.8rem !important;
+    padding: 0.34rem 0.72rem !important;
+    transform: skewX(-6deg) !important;
+  }
+
+  .aeri-card {
+    flex: none !important;
+    width: 100% !important;
   }
 
   /* Keep Persona Bottom Nav themed and sharp on iPhone */
@@ -3093,10 +3124,6 @@ body[data-persona-theme="velvet"] .nav-btn.p5-ransom-btn.persona-nav-active .p5-
   .wrapped-cta-btn {
     font-size: 0.96rem !important;
     padding: 0.65rem 1.1rem !important;
-  }
-
-  .aeri-card {
-    flex: 0 0 148px !important;
   }
 
   .aeri-track-thumb {

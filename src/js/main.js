@@ -28,9 +28,11 @@ import {
   enqueueTrack,
   enqueueTrackNext,
   getCurrentTrack,
+  getEffectiveTrackDuration,
   handleCrossfadeTick,
   handleListeningStatsTick,
   installIosAudioUnlock,
+  isDoubledDurationBug,
   maybePreloadNextTrack,
   playListFromIndex,
   playNext,
@@ -125,15 +127,30 @@ import {
 
 /* ---------------- NAVIGATION & RIGHT DRAWER (QUEUE / LYRICS) ---------------- */
 
+function isMobileLayout() {
+  return window.innerWidth <= 768;
+}
+
 function setMobileSidebarOpen(open) {
-  dom["sidebar-shell"]?.classList.toggle("mobile-open", open);
-  dom["mobile-sidebar-backdrop"]?.classList.toggle("hidden", !open);
+  if (open && isMobileLayout()) {
+    switchView("menu");
+    return;
+  }
+  dom["sidebar-shell"]?.classList.toggle("mobile-open", false);
+  dom["mobile-sidebar-backdrop"]?.classList.toggle("hidden", true);
 }
 
 let hasCompletedFirstViewSwitch = false;
 
 function switchView(viewName, playlistId = null) {
-  setMobileSidebarOpen(false);
+  // Desktop always shows the Persona Menu permanently on the left; map "menu" to "home" on desktop
+  if (viewName === "menu" && !isMobileLayout()) {
+    viewName = "home";
+  }
+
+  dom["sidebar-shell"]?.classList.toggle("mobile-open", false);
+  dom["mobile-sidebar-backdrop"]?.classList.toggle("hidden", true);
+
   const viewChanged =
     state.currentView !== viewName || (playlistId !== null && state.activePlaylistId !== playlistId);
   if (hasCompletedFirstViewSwitch && viewChanged) {
@@ -146,30 +163,41 @@ function switchView(viewName, playlistId = null) {
     state.activePlaylistId = playlistId;
   }
 
+  const isMenuScreen = viewName === "menu" && isMobileLayout();
+  document.body.classList.toggle("mobile-menu-screen", isMenuScreen);
+
   dom["view-home"].classList.toggle("hidden", viewName !== "home");
   dom["view-search"].classList.toggle("hidden", viewName !== "search");
   dom["view-playlist"].classList.toggle("hidden", viewName !== "playlist");
   dom["view-customize"].classList.toggle("hidden", viewName !== "customize");
 
-  const activeViewEl = dom[`view-${viewName}`];
+  const activeViewEl = isMenuScreen ? dom["sidebar-shell"] : dom[`view-${viewName}`];
   if (activeViewEl) {
     activeViewEl.classList.remove("view-animate-in");
     void activeViewEl.offsetWidth;
     activeViewEl.classList.add("view-animate-in");
   }
 
+  // Always reset scroll to top-left when switching views
+  const viewContainer = document.getElementById("view-container");
+  if (viewContainer) {
+    viewContainer.scrollTop = 0;
+    viewContainer.scrollLeft = 0;
+  }
+
   dom["topbar-search-wrap"].classList.toggle("hidden", viewName !== "search");
   dom["view-title-badge"].classList.toggle("hidden", viewName === "search");
 
   const titles = {
+    menu: "Menú",
     home: "Inicio",
     search: "Buscar",
     playlist: "Playlist",
     customize: "Sistema y Tema",
   };
   dom["view-title-badge"].textContent = titles[viewName] || "VelvetBeat";
-  updateStageWatermark(viewName);
-  const viewPoseMap = { home: "home", search: "search", playlist: "home", customize: "system" };
+  updateStageWatermark(viewName === "menu" ? "home" : viewName);
+  const viewPoseMap = { menu: "home", home: "home", search: "search", playlist: "home", customize: "system" };
   setProtagonistPose(viewPoseMap[viewName] || "home", { focus: false });
 
   document.querySelectorAll(".nav-btn").forEach((btn) => {
@@ -180,9 +208,9 @@ function switchView(viewName, playlistId = null) {
     btn.classList.toggle("text-zinc-300", !isActive);
   });
 
+  dom["mobile-nav-library"]?.classList.toggle("active", viewName === "menu" || viewName === "playlist");
   dom["mobile-nav-home"]?.classList.toggle("active", viewName === "home");
   dom["mobile-nav-search"]?.classList.toggle("active", viewName === "search");
-  dom["mobile-nav-library"]?.classList.toggle("active", viewName === "playlist");
   dom["mobile-nav-customize"]?.classList.toggle("active", viewName === "customize");
 
   renderSidebarPlaylists();
@@ -191,7 +219,9 @@ function switchView(viewName, playlistId = null) {
     renderHomeView();
   } else if (viewName === "search") {
     renderSearchView();
-    setTimeout(() => dom["search-input"].focus(), 20);
+    if (!state.platform?.isMobile) {
+      setTimeout(() => dom["search-input"].focus(), 20);
+    }
   } else if (viewName === "playlist") {
     renderPlaylistView();
   } else if (viewName === "customize") {
@@ -452,8 +482,9 @@ function setupEvents() {
     updatePlayerControlsUI();
     syncDiscordPresence(false);
   });
+  let syntheticEndedToken = -1;
   audio.addEventListener("loadedmetadata", () => {
-    const dur = Number.isFinite(audio.duration) ? audio.duration : 0;
+    const dur = getEffectiveTrackDuration(audio, getCurrentTrack());
     dom["seek-slider"].max = dur || 100;
     dom["time-total"].textContent = formatSeconds(dur);
     dom["immersive-seek-slider"].max = dur || 100;
@@ -461,26 +492,48 @@ function setupEvents() {
     updateMediaSessionPositionState(true);
   });
   audio.addEventListener("timeupdate", () => {
+    const curTrack = getCurrentTrack();
     const cur = audio.currentTime || 0;
+    const dur = getEffectiveTrackDuration(audio, curTrack);
+
+    // Guard: if an iOS fallback fMP4 stream still reports 2x duration, finish cleanly at true end
+    if (
+      state.isPlaying &&
+      syntheticEndedToken !== state.playRequestToken &&
+      isDoubledDurationBug(audio, curTrack) &&
+      dur > 10 &&
+      cur >= dur + 0.5
+    ) {
+      syntheticEndedToken = state.playRequestToken;
+      if (state.repeatMode === "one") {
+        audio.currentTime = 0;
+        syntheticEndedToken = -1;
+        audio.play().catch(() => {});
+      } else {
+        playNext(true);
+      }
+      return;
+    }
+
     if (!state.isSeeking) {
-      const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
-      const curFmt = formatSeconds(cur);
-      const totFmt = dur > 0 ? formatSeconds(dur) : getCurrentTrack()?.duration || "00:00";
+      const clampedCur = dur > 0 ? Math.min(cur, dur) : cur;
+      const curFmt = formatSeconds(clampedCur);
+      const totFmt = dur > 0 ? formatSeconds(dur) : curTrack?.duration || "00:00";
       dom["time-current"].textContent = curFmt;
       dom["time-total"].textContent = totFmt;
       dom["immersive-time-current"].textContent = curFmt;
       dom["immersive-time-total"].textContent = totFmt;
       if (dur > 0) {
         dom["seek-slider"].max = dur;
-        dom["seek-slider"].value = cur;
-        updateSliderFill(dom["seek-slider"], (cur / dur) * 100);
+        dom["seek-slider"].value = clampedCur;
+        updateSliderFill(dom["seek-slider"], (clampedCur / dur) * 100);
         dom["immersive-seek-slider"].max = dur;
-        dom["immersive-seek-slider"].value = cur;
-        updateSliderFill(dom["immersive-seek-slider"], (cur / dur) * 100);
+        dom["immersive-seek-slider"].value = clampedCur;
+        updateSliderFill(dom["immersive-seek-slider"], (clampedCur / dur) * 100);
       }
     }
     syncLyricsHighlight(cur);
-    handleCrossfadeTick(cur, audio.duration);
+    handleCrossfadeTick(cur, dur);
     handleListeningStatsTick(cur);
     updateMediaSessionPositionState(false);
     maybePreloadNextTrack();
@@ -526,8 +579,9 @@ function setupEvents() {
     });
     sliderEl.addEventListener("change", (e) => {
       const val = Number(e.target.value);
-      if (Number.isFinite(audio.duration) && audio.duration > 0) {
-        audio.currentTime = Math.max(0, Math.min(audio.duration, val));
+      const maxDur = getEffectiveTrackDuration(audio, getCurrentTrack());
+      if (maxDur > 0) {
+        audio.currentTime = Math.max(0, Math.min(maxDur, val));
       }
       state.isSeeking = false;
       updateMediaSessionPositionState(true);
@@ -634,31 +688,23 @@ function setupEvents() {
   dom["btn-backup-export"]?.addEventListener("click", handleExportBackup);
   dom["btn-backup-import"]?.addEventListener("click", handleImportBackup);
 
-  // Mobile bottom navigation, topbar Persona menu trigger & touch swipe drawer
+  // Mobile bottom navigation & topbar Persona Menu button (Menú is the primary iPhone hub!)
   dom["mobile-nav-home"]?.addEventListener("click", () => switchView("home"));
   dom["mobile-nav-search"]?.addEventListener("click", () => switchView("search"));
-  dom["mobile-nav-wrapped"]?.addEventListener("click", () => {
-    setMobileSidebarOpen(false);
-    openWrappedModal();
-  });
+  dom["mobile-nav-wrapped"]?.addEventListener("click", () => openWrappedModal());
   dom["mobile-nav-customize"]?.addEventListener("click", () => switchView("customize"));
-  const toggleMobileMenu = () => {
-    const isOpen = dom["sidebar-shell"]?.classList.contains("mobile-open");
-    setMobileSidebarOpen(!isOpen);
-  };
-  dom["mobile-nav-library"]?.addEventListener("click", toggleMobileMenu);
-  dom["mobile-menu-btn"]?.addEventListener("click", toggleMobileMenu);
+  dom["mobile-nav-library"]?.addEventListener("click", () => switchView("menu"));
+  dom["mobile-menu-btn"]?.addEventListener("click", () => switchView("menu"));
   dom["mobile-sidebar-backdrop"]?.addEventListener("click", () => setMobileSidebarOpen(false));
 
-  // iPhone edge-swipe right from left screen edge to open Persona Menu, swipe left on drawer to close
+  // iPhone edge-swipe right from left screen edge returns cleanly to the main Persona Menu hub
   let edgeSwipeX = null;
   let edgeSwipeY = null;
   document.addEventListener("touchstart", (e) => {
-    if (window.innerWidth > 768 || state.immersiveOpen || isWrappedOpen()) return;
+    if (!isMobileLayout() || state.immersiveOpen || isWrappedOpen()) return;
     const t = e.touches?.[0];
     if (!t) return;
-    const drawerOpen = dom["sidebar-shell"]?.classList.contains("mobile-open");
-    if (drawerOpen || t.clientX <= 26) {
+    if (state.currentView !== "menu" && t.clientX <= 26) {
       edgeSwipeX = t.clientX;
       edgeSwipeY = t.clientY;
     } else {
@@ -671,13 +717,8 @@ function setupEvents() {
     if (t) {
       const dx = t.clientX - edgeSwipeX;
       const dy = t.clientY - edgeSwipeY;
-      if (Math.abs(dx) > 58 && Math.abs(dx) > Math.abs(dy) * 1.35) {
-        const drawerOpen = dom["sidebar-shell"]?.classList.contains("mobile-open");
-        if (!drawerOpen && edgeSwipeX <= 26 && dx > 58) {
-          setMobileSidebarOpen(true);
-        } else if (drawerOpen && dx < -58) {
-          setMobileSidebarOpen(false);
-        }
+      if (dx > 62 && Math.abs(dx) > Math.abs(dy) * 1.4 && state.currentView !== "menu") {
+        switchView("menu");
       }
     }
     edgeSwipeX = null;
@@ -1047,7 +1088,7 @@ async function init() {
     restorePlaybackSession();
   } catch {}
   updatePlayerControlsUI();
-  switchView("home");
+  switchView(state.platform?.isMobile || isMobileLayout() ? "menu" : "home");
   startPersonaClockHud();
   startAmbientPersonaCanvas();
   initPersonaClickEffects();

@@ -172,7 +172,7 @@ pub async fn search_tracks_innertube(query: &str, limit: usize) -> Result<Vec<Tr
     }
 }
 
-fn pick_best_audio_from_innertube_player(json: &serde_json::Value) -> Option<String> {
+fn pick_best_audio_for_platform(json: &serde_json::Value, is_mobile: bool) -> Option<String> {
     let adaptive = json
         .pointer("/streamingData/adaptiveFormats")
         .and_then(|v| v.as_array());
@@ -180,7 +180,35 @@ fn pick_best_audio_from_innertube_player(json: &serde_json::Value) -> Option<Str
         .pointer("/streamingData/formats")
         .and_then(|v| v.as_array());
 
-    // 1. Prefer highest-bitrate direct audio/mp4 (AAC-LC M4A works natively on iOS, Android, macOS & Windows)
+    // On iOS/mobile: Apple's AVFoundation has a well-known bug with YouTube's fragmented fMP4
+    // DASH `adaptiveFormats` (itag 140/139) where `AVPlayerItem.duration` is reported as 2x the
+    // real song length and plays silence after the song ends. Prefer native HLS (`hlsManifestUrl`)
+    // and progressive non-fragmented MP4 (`formats`, e.g. itag 18) FIRST on mobile so durations
+    // and seeking are 100% exact!
+    if is_mobile {
+        if let Some(hls) = json
+            .pointer("/streamingData/hlsManifestUrl")
+            .and_then(|v| v.as_str())
+            .filter(|s| s.starts_with("http"))
+        {
+            return Some(hls.to_string());
+        }
+
+        if let Some(arr) = formats {
+            for f in arr {
+                let mime = f.get("mimeType").and_then(|m| m.as_str()).unwrap_or("");
+                if mime.starts_with("video/mp4") || mime.starts_with("audio/mp4") {
+                    if let Some(url) = f.get("url").and_then(|u| u.as_str()) {
+                        if url.starts_with("http") {
+                            return Some(url.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Direct audio/mp4 (preferring AAC-LC mp4a.40.2 over HE-AAC mp4a.40.5; primary on Desktop, fallback on mobile)
     if let Some(arr) = adaptive {
         let best_mp4a = arr
             .iter()
@@ -194,62 +222,59 @@ fn pick_best_audio_from_innertube_player(json: &serde_json::Value) -> Option<Str
                     return None;
                 }
                 let bitrate = f.get("bitrate").and_then(|b| b.as_u64()).unwrap_or(0);
-                Some((bitrate, url.to_string()))
+                // Slightly prefer AAC-LC (mp4a.40.2) over HE-AAC SBR (mp4a.40.5)
+                let aac_lc_bonus: u64 = if mime.contains("mp4a.40.2") { 1_000_000 } else { 0 };
+                Some((aac_lc_bonus + bitrate, url.to_string()))
             })
-            .max_by_key(|(b, _)| *b);
+            .max_by_key(|(score, _)| *score);
         if let Some((_, url)) = best_mp4a {
             return Some(url);
         }
     }
 
-    // 2. Fallback to muxed mp4 stream (H.264/AAC — natively supported everywhere)
-    if let Some(arr) = formats {
-        for f in arr {
-            let mime = f.get("mimeType").and_then(|m| m.as_str()).unwrap_or("");
-            if mime.starts_with("video/mp4") || mime.starts_with("audio/mp4") {
-                if let Some(url) = f.get("url").and_then(|u| u.as_str()) {
-                    if url.starts_with("http") {
-                        return Some(url.to_string());
+    // Fallback to muxed mp4 stream on desktop
+    if !is_mobile {
+        if let Some(arr) = formats {
+            for f in arr {
+                let mime = f.get("mimeType").and_then(|m| m.as_str()).unwrap_or("");
+                if mime.starts_with("video/mp4") || mime.starts_with("audio/mp4") {
+                    if let Some(url) = f.get("url").and_then(|u| u.as_str()) {
+                        if url.starts_with("http") {
+                            return Some(url.to_string());
+                        }
                     }
                 }
             }
         }
-    }
 
-    // 3. On iOS/mobile prefer HLS manifest over WebM/Opus (WKWebView throws NotSupportedError on WebM)
-    #[cfg(not(desktop))]
-    if let Some(hls) = json
-        .pointer("/streamingData/hlsManifestUrl")
-        .and_then(|v| v.as_str())
-        .filter(|s| s.starts_with("http"))
-    {
-        return Some(hls.to_string());
-    }
-
-    // 4. Last resort: any audio/* stream (WebM/Opus works on desktop/Android)
-    #[cfg(desktop)]
-    if let Some(arr) = adaptive {
-        let best_any_audio = arr
-            .iter()
-            .filter_map(|f| {
-                let mime = f.get("mimeType").and_then(|m| m.as_str())?;
-                if !mime.starts_with("audio/") {
-                    return None;
-                }
-                let url = f.get("url").and_then(|u| u.as_str())?;
-                if !url.starts_with("http") {
-                    return None;
-                }
-                let bitrate = f.get("bitrate").and_then(|b| b.as_u64()).unwrap_or(0);
-                Some((bitrate, url.to_string()))
-            })
-            .max_by_key(|(b, _)| *b);
-        if let Some((_, url)) = best_any_audio {
-            return Some(url);
+        // Last resort on desktop: any audio/* stream (WebM/Opus works on desktop)
+        if let Some(arr) = adaptive {
+            let best_any_audio = arr
+                .iter()
+                .filter_map(|f| {
+                    let mime = f.get("mimeType").and_then(|m| m.as_str())?;
+                    if !mime.starts_with("audio/") {
+                        return None;
+                    }
+                    let url = f.get("url").and_then(|u| u.as_str())?;
+                    if !url.starts_with("http") {
+                        return None;
+                    }
+                    let bitrate = f.get("bitrate").and_then(|b| b.as_u64()).unwrap_or(0);
+                    Some((bitrate, url.to_string()))
+                })
+                .max_by_key(|(b, _)| *b);
+            if let Some((_, url)) = best_any_audio {
+                return Some(url);
+            }
         }
     }
 
     None
+}
+
+fn pick_best_audio_from_innertube_player(json: &serde_json::Value) -> Option<String> {
+    pick_best_audio_for_platform(json, cfg!(not(desktop)))
 }
 
 /// Direct YouTube InnerTube audio stream resolver (ANDROID_VR & IOS clients return direct HTTPS URLs).
@@ -1735,6 +1760,44 @@ mod tests {
         assert_eq!(
             pick_best_piped_stream(&webm_only, false),
             Some("https://cdn.example/only.webm".to_string())
+        );
+    }
+
+    #[test]
+    fn innertube_picker_prefers_hls_and_progressive_over_fmp4_on_ios() {
+        let with_hls = serde_json::json!({
+            "streamingData": {
+                "hlsManifestUrl": "https://manifest.googlevideo.com/api/manifest/hls_variant/test.m3u8",
+                "formats": [
+                    { "mimeType": "video/mp4; codecs=\"avc1.42001E, mp4a.40.2\"", "url": "https://rr.googlevideo.com/progressive18.mp4" }
+                ],
+                "adaptiveFormats": [
+                    { "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 130000, "url": "https://rr.googlevideo.com/fmp4_140.m4a" }
+                ]
+            }
+        });
+        assert_eq!(
+            pick_best_audio_for_platform(&with_hls, true),
+            Some("https://manifest.googlevideo.com/api/manifest/hls_variant/test.m3u8".to_string())
+        );
+        assert_eq!(
+            pick_best_audio_for_platform(&with_hls, false),
+            Some("https://rr.googlevideo.com/fmp4_140.m4a".to_string())
+        );
+
+        let without_hls = serde_json::json!({
+            "streamingData": {
+                "formats": [
+                    { "mimeType": "video/mp4; codecs=\"avc1.42001E, mp4a.40.2\"", "url": "https://rr.googlevideo.com/progressive18.mp4" }
+                ],
+                "adaptiveFormats": [
+                    { "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 130000, "url": "https://rr.googlevideo.com/fmp4_140.m4a" }
+                ]
+            }
+        });
+        assert_eq!(
+            pick_best_audio_for_platform(&without_hls, true),
+            Some("https://rr.googlevideo.com/progressive18.mp4".to_string())
         );
     }
 }
