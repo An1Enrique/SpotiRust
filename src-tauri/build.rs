@@ -6,6 +6,11 @@ fn main() {
     // Copy yt-dlp.exe from project root into the Cargo profile target dir
     // so the compiled executable always sits next to yt-dlp.exe for portability.
     println!("cargo:rerun-if-changed=../yt-dlp.exe");
+    println!("cargo:rerun-if-changed=icons/icon.ico");
+    println!("cargo:rerun-if-changed=icons/icon.png");
+    println!("cargo:rerun-if-changed=icons/32x32.png");
+    println!("cargo:rerun-if-changed=icons/128x128.png");
+    println!("cargo:rerun-if-changed=icons/128x128@2x.png");
 
     if let Ok(out_dir) = env::var("OUT_DIR") {
         let out_path = PathBuf::from(out_dir);

@@ -4,7 +4,7 @@ use crate::models::LyricsResult;
 
 fn build_lyrics_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .user_agent("SpotiRust/0.3.0 (https://github.com/An1Enrique/SpotiRust)")
+        .user_agent("VelvetBeat/1.0.2 (https://github.com/An1Enrique/SpotiRust)")
         .timeout(Duration::from_secs(12))
         .build()
         .map_err(|e| format!("No se pudo preparar la búsqueda de letras: {e}"))

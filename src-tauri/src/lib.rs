@@ -1,3 +1,4 @@
+#[cfg(desktop)]
 mod audio_proxy;
 mod cloud_sync;
 mod discord_rpc;
@@ -12,7 +13,9 @@ mod updater;
 mod ytdlp;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
+#[cfg(desktop)]
+use std::sync::atomic::AtomicU16;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 #[cfg(desktop)]
@@ -24,6 +27,7 @@ use tauri::{Emitter, WindowEvent};
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::{Mutex, RwLock};
 
+#[cfg(desktop)]
 use audio_proxy::start_audio_proxy;
 use cloud_sync::{
     get_account_status, pull_cloud_data, push_cloud_data, send_password_reset, sign_in, sign_out,
@@ -33,12 +37,13 @@ use discord_rpc::{DiscordRpcManager, DiscordStatus, PresencePayload};
 use lyrics::fetch_lyrics;
 use models::{
     AppConfig, AppPathsInfo, CloudAccountStatus, CloudAuthResult, CloudSyncData, FullBackupData,
-    ImportedPlaylist, LibraryData, LyricsResult, RecommendationsCache, RepairReport, Track,
-    UpdateCheckResult, UserProfile,
+    ImportedPlaylist, LibraryData, LyricsResult, RecommendationsCache, RepairReport,
+    SearchPlaylist, Track, UpdateCheckResult, UserProfile,
 };
 use music_provider::{
-    import_youtube_playlist_http, provider_match_spotify_track, provider_resolve_stream_url,
-    provider_search_tracks, spawn_provider_preload,
+    fetch_remote_playlist_by_id, import_youtube_playlist_http, provider_match_spotify_track,
+    provider_resolve_stream_url, provider_search_playlists, provider_search_tracks,
+    spawn_provider_preload,
 };
 use recommendations::{fetch_radio_tracks, get_or_refresh_recommendations};
 use repair::run_repair_and_diagnostics;
@@ -62,6 +67,7 @@ pub struct AppState {
     pub recommendations_cache: Arc<RwLock<Option<RecommendationsCache>>>,
     pub discord_rpc: DiscordRpcManager,
     pub io_lock: Arc<Mutex<()>>,
+    #[cfg(desktop)]
     pub audio_proxy_port: Arc<AtomicU16>,
     pub minimize_to_tray: Arc<AtomicBool>,
 }
@@ -74,15 +80,51 @@ impl Default for AppState {
             recommendations_cache: Arc::new(RwLock::new(None)),
             discord_rpc: DiscordRpcManager::default(),
             io_lock: Arc::new(Mutex::new(())),
+            #[cfg(desktop)]
             audio_proxy_port: Arc::new(AtomicU16::new(0)),
             minimize_to_tray: Arc::new(AtomicBool::new(true)),
         }
     }
 }
 
+#[derive(serde::Serialize)]
+struct PlatformInfo {
+    os: &'static str,
+    is_mobile: bool,
+    is_ios: bool,
+}
+
+#[tauri::command]
+fn get_platform_info() -> PlatformInfo {
+    PlatformInfo {
+        os: std::env::consts::OS,
+        is_mobile: cfg!(not(desktop)),
+        is_ios: cfg!(target_os = "ios"),
+    }
+}
+
 #[tauri::command]
 async fn search_tracks(query: String) -> Result<Vec<Track>, String> {
     provider_search_tracks(&query).await
+}
+
+#[tauri::command]
+async fn search_playlists(query: String) -> Result<Vec<SearchPlaylist>, String> {
+    provider_search_playlists(&query, 10).await
+}
+
+#[tauri::command]
+async fn fetch_remote_playlist(
+    playlist_id: String,
+    fallback_title: Option<String>,
+    fallback_cover: Option<String>,
+) -> Result<ImportedPlaylist, String> {
+    fetch_remote_playlist_by_id(
+        &playlist_id,
+        fallback_title.as_deref(),
+        fallback_cover.as_deref(),
+    )
+    .await
 }
 
 #[tauri::command]
@@ -228,9 +270,9 @@ async fn export_backup(config: AppConfig, mut library: LibraryData) -> Result<Op
     #[cfg(desktop)]
     {
         let file = rfd::AsyncFileDialog::new()
-            .set_title("Guardar copia de seguridad de SpotiRust")
-            .set_file_name("spotirust-copia-seguridad.json")
-            .add_filter("Copia de seguridad SpotiRust", &["json"])
+            .set_title("Guardar copia de seguridad de VelvetBeat")
+            .set_file_name("velvetbeat-copia-seguridad.json")
+            .add_filter("Copia de seguridad VelvetBeat", &["json"])
             .save_file()
             .await;
 
@@ -270,8 +312,8 @@ async fn import_backup() -> Result<Option<FullBackupData>, String> {
     #[cfg(desktop)]
     {
         let file = rfd::AsyncFileDialog::new()
-            .set_title("Restaurar copia de seguridad de SpotiRust")
-            .add_filter("Copia de seguridad SpotiRust", &["json"])
+            .set_title("Restaurar copia de seguridad de VelvetBeat")
+            .add_filter("Copia de seguridad VelvetBeat", &["json"])
             .pick_file()
             .await;
 
@@ -284,7 +326,7 @@ async fn import_backup() -> Result<Option<FullBackupData>, String> {
             .map_err(|e| format!("No se pudo leer el archivo seleccionado: {e}"))?;
 
         let backup: FullBackupData = serde_json::from_str(&content).map_err(|_| {
-            "El archivo seleccionado no parece ser una copia de seguridad válida de SpotiRust."
+            "El archivo seleccionado no parece ser una copia de seguridad válida de VelvetBeat."
                 .to_string()
         })?;
 
@@ -318,12 +360,20 @@ async fn get_recommendations(
 
 #[tauri::command]
 async fn get_radio_tracks(
+    seed_video_id: Option<String>,
     seed_title: String,
     seed_artist: String,
     profile: UserProfile,
     exclude_ids: Vec<String>,
 ) -> Result<Vec<Track>, String> {
-    fetch_radio_tracks(&seed_title, &seed_artist, &profile, &exclude_ids).await
+    fetch_radio_tracks(
+        seed_video_id.as_deref(),
+        &seed_title,
+        &seed_artist,
+        &profile,
+        &exclude_ids,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -493,25 +543,25 @@ pub fn run() {
                 }
             }
 
-            let state = app.state::<AppState>();
-            let stream_cache = Arc::clone(&state.stream_cache);
-            let proxy_port = Arc::clone(&state.audio_proxy_port);
-
-            // Start local CORS-enabled audio proxy for real-time visualizer, normalizer, and equalizer
-            tauri::async_runtime::spawn(async move {
-                if let Ok(port) = start_audio_proxy(stream_cache).await {
-                    proxy_port.store(port, Ordering::Relaxed);
-                }
-            });
-
             #[cfg(desktop)]
             {
+                let state = app.state::<AppState>();
+                let stream_cache = Arc::clone(&state.stream_cache);
+                let proxy_port = Arc::clone(&state.audio_proxy_port);
+
+                // Start local CORS-enabled audio proxy for real-time visualizer, normalizer, and equalizer (Desktop only)
+                tauri::async_runtime::spawn(async move {
+                    if let Ok(port) = start_audio_proxy(stream_cache).await {
+                        proxy_port.store(port, Ordering::Relaxed);
+                    }
+                });
+
                 // Silently auto-update yt-dlp in the background without blocking UI or showing a window
                 tauri::async_runtime::spawn(run_self_update());
 
                 // Configure System Tray icon & menu (Desktop only)
                 let show_i =
-                    MenuItem::with_id(app, "show", "Abrir SpotiRust", true, None::<&str>)?;
+                    MenuItem::with_id(app, "show", "Abrir VelvetBeat", true, None::<&str>)?;
                 let play_i = MenuItem::with_id(
                     app,
                     "play_pause",
@@ -527,7 +577,7 @@ pub fn run() {
 
                 let mut tray_builder = TrayIconBuilder::new()
                     .menu(&menu)
-                    .tooltip("SpotiRust")
+                    .tooltip("VelvetBeat")
                     .show_menu_on_left_click(false)
                     .on_menu_event(|app, event| match event.id.as_ref() {
                         "show" => show_main_window(app),
@@ -575,7 +625,10 @@ pub fn run() {
 
     builder
         .invoke_handler(tauri::generate_handler![
+            get_platform_info,
             search_tracks,
+            search_playlists,
+            fetch_remote_playlist,
             get_stream_url,
             invalidate_stream_cache,
             preload_track,
@@ -608,5 +661,5 @@ pub fn run() {
             cloud_push
         ])
         .run(tauri::generate_context!())
-        .expect("error while running SpotiRust");
+        .expect("error while running VelvetBeat");
 }

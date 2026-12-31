@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480">
+  <defs>
+    <pattern id="vdots2" width="11" height="11" patternUnits="userSpaceOnUse">
+      <circle cx="5.5" cy="5.5" r="3" fill="#ffffff"/>
+    </pattern>
+  </defs>
+  <!-- Velvet Room Attendant Pose 2: Holding Compendium Book + Butterfly Silhouette -->
+  <g transform="translate(10, 6) rotate(3 180 240)" stroke="#000000" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M58 480 L88 308 L142 272 L222 272 L278 310 L304 480 Z" fill="#000000" stroke-width="6"/>
+    <path d="M138 272 L182 356 L226 272 L248 292 L182 390 L116 292 Z" fill="#ffffff" stroke-width="5"/>
+    <path d="M158 232 L158 278 L182 296 L206 278 L206 232 Z" fill="#ffffff" stroke-width="5"/>
+    <path d="M122 138 C118 188 134 228 182 246 C230 228 246 188 242 138 C238 92 214 70 182 70 C150 70 126 92 122 138 Z" fill="#ffffff" stroke-width="6"/>
+    <path d="M100 186 C98 110 128 60 182 58 C238 58 266 110 264 186 L246 218 L236 164 C226 128 206 114 182 126 C158 114 138 128 128 164 L118 218 Z" fill="#000000" stroke-width="6"/>
+    <path d="M120 128 C132 82 162 66 196 66 C228 66 248 92 252 128 C230 112 206 110 182 118 C158 110 138 114 120 128 Z" fill="url(#vdots2)" stroke="none"/>
+    <path d="M136 74 L152 30 C176 22 206 24 226 36 L234 78 C206 66 164 66 136 74 Z" fill="#000000" stroke="#ffffff" stroke-width="5"/>
+    <path d="M148 56 Q186 48 226 58" fill="none" stroke="#ffffff" stroke-width="4"/>
+    <circle cx="152" cy="171" r="6" fill="#000000"/>
+    <circle cx="150" cy="169" r="2" fill="#ffffff" stroke="none"/>
+    <circle cx="212" cy="171" r="6" fill="#000000"/>
+    <circle cx="210" cy="169" r="2" fill="#ffffff" stroke="none"/>
+    <path d="M168 214 Q182 222 196 214" fill="none" stroke-width="4"/>
+    <!-- Ornate Compendium Book -->
+    <g transform="translate(86, 324) rotate(-8)">
+      <rect x="0" y="0" width="120" height="106" rx="5" fill="#ffffff" stroke="#000000" stroke-width="6"/>
+      <rect x="12" y="12" width="96" height="82" fill="#000000"/>
+      <polygon points="60,22 76,53 60,84 44,53" fill="#ffffff"/>
+    </g>
+    <!-- Velvet Butterfly Accent -->
+    <g transform="translate(56, 118) rotate(-18)" fill="#ffffff" stroke="#000000" stroke-width="4">
+      <ellipse cx="-14" cy="-6" rx="16" ry="11"/>
+      <ellipse cx="14" cy="-6" rx="16" ry="11"/>
+      <ellipse cx="-10" cy="10" rx="11" ry="8"/>
+      <ellipse cx="10" cy="10" rx="11" ry="8"/>
+    </g>
+  </g>
+</svg>

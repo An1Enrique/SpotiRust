@@ -57,6 +57,7 @@ export function setVisualizerMode(mode) {
   state.visualizerMode = mode;
   document.querySelectorAll(".viz-mode-btn").forEach((btn) => {
     const active = btn.dataset.vizMode === mode;
+    btn.classList.toggle("persona-viz-active", active);
     btn.classList.toggle("bg-white/15", active);
     btn.classList.toggle("text-white", active);
     btn.classList.toggle("border-white/20", active);
@@ -64,6 +65,19 @@ export function setVisualizerMode(mode) {
     btn.classList.toggle("text-zinc-300", !active);
     btn.classList.toggle("border-white/10", !active);
   });
+}
+
+function drawVizStar(ctx, cx, cy, outerR, innerR, rot) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const rad = i % 2 === 0 ? outerR : innerR;
+    const angle = rot + (i * Math.PI) / 5 - Math.PI / 2;
+    const x = cx + Math.cos(angle) * rad;
+    const y = cy + Math.sin(angle) * rad;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
 }
 
 function drawVisualizerFrame(ts) {
@@ -80,8 +94,11 @@ function drawVisualizerFrame(ts) {
 
   const audio = dom["audio-player"];
   const accentHex =
-    getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#1DB954";
+    getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#E60012";
+  const secHex =
+    getComputedStyle(document.body).getPropertyValue("--persona-secondary").trim() || "#FFE600";
   const { r, g, b } = hexToRgb(accentHex);
+  const sec = hexToRgb(secHex);
   const t = ts * 0.001;
   const trackPhase = (audio.currentTime || 0) * 2.4;
   const volFactor = state.config.muted ? 0.12 : Math.max(0.25, state.config.volume);
@@ -122,17 +139,129 @@ function drawVisualizerFrame(ts) {
   }
   bassAvg /= 10;
 
-  // Album cover pulse synchronized with real bass energy
+  // Album cover pulse & Persona dynamic tilt synchronized with real bass energy
   if (dom["immersive-cover-shell"] && !state.immersiveShowLyrics) {
-    const scale = state.isPlaying ? 1 + bassAvg * 0.055 : 1;
-    dom["immersive-cover-shell"].style.transform = `scale(${scale.toFixed(4)})`;
-    dom["immersive-cover-shell"].style.boxShadow = `0 25px 70px rgba(${r}, ${g}, ${b}, ${(
-      0.22 +
-      bassAvg * 0.4
-    ).toFixed(2)})`;
+    const scale = state.isPlaying ? 1 + bassAvg * 0.068 : 1;
+    const tilt = state.isPlaying ? Math.sin(t * 2.1) * (1.8 + bassAvg * 3.5) : -2;
+    dom["immersive-cover-shell"].style.transform = `scale(${scale.toFixed(4)}) rotate(${tilt.toFixed(2)}deg)`;
+    dom["immersive-cover-shell"].style.boxShadow = `10px 10px 0 rgba(${r}, ${g}, ${b}, 0.95), 16px 16px 0 #000000, 0 0 ${(
+      26 +
+      bassAvg * 48
+    ).toFixed(0)}px rgba(${r}, ${g}, ${b}, ${(0.35 + bassAvg * 0.5).toFixed(2)})`;
   }
 
-  if (state.visualizerMode === "bars") {
+  if (state.visualizerMode === "persona") {
+    const cx = w / 2;
+    const cy = h * 0.43;
+    const maxR = Math.hypot(w, h) * 0.65;
+
+    // 1. Rotating Persona starburst comic sunbeams
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(t * (0.14 + bassAvg * 0.12));
+    const beamCount = 16;
+    for (let i = 0; i < beamCount; i++) {
+      const a1 = (i / beamCount) * Math.PI * 2;
+      const a2 = a1 + (Math.PI / beamCount) * (0.55 + bassAvg * 0.4);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, maxR, a1, a2);
+      ctx.closePath();
+      ctx.fillStyle =
+        i % 2 === 0
+          ? `rgba(${r}, ${g}, ${b}, ${(0.1 + bassAvg * 0.16).toFixed(3)})`
+          : `rgba(255, 255, 255, ${(0.03 + bassAvg * 0.05).toFixed(3)})`;
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // 2. Concentric pulsing Persona geometric rings & orbiting 5-point stars
+    ctx.save();
+    ctx.translate(cx, cy);
+    const ringR = Math.min(w, h) * (0.225 + bassAvg * 0.04);
+    ctx.strokeStyle = `rgba(255, 255, 255, ${(0.4 + bassAvg * 0.4).toFixed(2)})`;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([18, 10]);
+    ctx.beginPath();
+    ctx.arc(0, 0, ringR, t * 0.5, t * 0.5 + Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const starCount = 14;
+    for (let i = 0; i < starCount; i++) {
+      const angle = (i / starCount) * Math.PI * 2 + t * 0.42;
+      const bin = bars[(i * 4) % count];
+      const orbitR = ringR + 22 + bin * Math.min(w, h) * 0.16;
+      const sx = Math.cos(angle) * orbitR;
+      const sy = Math.sin(angle) * orbitR;
+      const sSize = 8 + bin * 18;
+
+      drawVizStar(ctx, sx, sy, sSize, sSize * 0.44, angle + t * 2.2);
+      if (i % 3 === 0) {
+        ctx.fillStyle = `rgba(${sec.r}, ${sec.g}, ${sec.b}, 0.92)`;
+        ctx.fill();
+      } else if (i % 2 === 0) {
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.95)`;
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    // 3. Skewed jagged Persona comic spectrum spikes along the bottom
+    const usableW = Math.min(w * 0.9, 1260);
+    const startX = (w - usableW) / 2;
+    const gap = 5;
+    const barW = Math.max(4, usableW / count - gap);
+    const maxBarH = h * 0.28;
+    const baseY = h - 14;
+
+    ctx.save();
+    for (let i = 0; i < count; i++) {
+      const x = startX + i * (barW + gap);
+      const barH = Math.max(6, bars[i] * maxBarH);
+      const skewPx = Math.min(18, barH * 0.14);
+
+      // Hard comic black offset shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.85)";
+      ctx.beginPath();
+      ctx.moveTo(x + 4, baseY);
+      ctx.lineTo(x + barW + 4, baseY);
+      ctx.lineTo(x + barW + skewPx + 4, baseY - barH + 4);
+      ctx.lineTo(x + skewPx + 4, baseY - barH + 4);
+      ctx.closePath();
+      ctx.fill();
+
+      // Bold Persona skewed bar
+      ctx.fillStyle = i % 5 === 0 ? "#ffffff" : `rgba(${r}, ${g}, ${b}, 0.94)`;
+      ctx.beginPath();
+      ctx.moveTo(x, baseY);
+      ctx.lineTo(x + barW, baseY);
+      ctx.lineTo(x + barW + skewPx, baseY - barH);
+      ctx.lineTo(x + skewPx, baseY - barH);
+      ctx.closePath();
+      ctx.fill();
+
+      // Peak diamond spark
+      const peakH = Math.max(8, peaks[i] * maxBarH);
+      const px = x + barW / 2 + Math.min(18, peakH * 0.14);
+      const py = baseY - peakH - 6;
+      ctx.fillStyle = i % 4 === 0 ? `rgba(${sec.r}, ${sec.g}, ${sec.b}, 0.95)` : "#ffffff";
+      ctx.beginPath();
+      ctx.moveTo(px, py - 3.5);
+      ctx.lineTo(px + 3.5, py);
+      ctx.lineTo(px, py + 3.5);
+      ctx.lineTo(px - 3.5, py);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  } else if (state.visualizerMode === "bars") {
     const usableW = Math.min(w * 0.86, 1180);
     const startX = (w - usableW) / 2;
     const gap = 4;
@@ -228,6 +357,7 @@ function drawVisualizerFrame(ts) {
 export function openImmersiveMode() {
   state.immersiveOpen = true;
   dom["immersive-overlay"].classList.remove("hidden");
+  setVisualizerMode(state.visualizerMode || "persona");
   updateImmersiveUI();
   resizeImmersiveCanvas();
   if (state.immersiveShowLyrics) {

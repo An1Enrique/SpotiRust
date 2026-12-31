@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main SpotiRust window",
+  "description": "Capability for the main VelvetBeat window",
   "windows": ["main"],
   "permissions": [
     "core:default"

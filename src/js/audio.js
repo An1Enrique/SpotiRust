@@ -11,6 +11,7 @@ import {
   updateSliderFill,
 } from "./state.js";
 import { loadLyricsForTrack, renderLyricsViews } from "./lyrics.js";
+import { spawnComicCallout, spawnElementBurst, triggerTrackCutin } from "./persona-fx.js";
 
 /* ---------------- CALLBACK HOOKS (avoids circular imports) ---------------- */
 
@@ -18,6 +19,8 @@ const hooks = {
   onViewsNeedTrackHighlight: () => {},
   onSidebarChanged: () => {},
   onImmersiveSync: () => {},
+  onTrackPlayed: () => {},
+  onListeningSeconds: () => {},
 };
 
 export function registerAudioHooks(partial) {
@@ -214,6 +217,10 @@ export async function toggleLikeTrack(track) {
   } else {
     liked.tracks.unshift({ ...track });
     showToast(`Guardada en Tus Me Gusta: ${track.title}`);
+    if (dom["player-like-btn"] && !dom["player-like-btn"].classList.contains("hidden")) {
+      spawnElementBurst(dom["player-like-btn"], { count: 9, spread: 54 });
+      spawnComicCallout(dom["player-like-btn"], "★ ME GUSTA!");
+    }
   }
 
   await saveLibraryNow();
@@ -286,7 +293,72 @@ function consumeNextIndex(autoAdvance = false) {
   return -1;
 }
 
-/* ---------------- MEDIA SESSION API (KEYBOARD KEYS & WINDOWS OVERLAY) ---------------- */
+/* ---------------- IOS WKWEBVIEW AUDIO UNLOCK ---------------- */
+
+// Tiny 44-byte silent PCM WAV used once on the very first touch gesture on iOS WKWebView
+// so `audio.play()` after an async Rust `invoke("get_stream_url")` never fails with NotAllowedError.
+const SILENT_WAV_DATA_URI =
+  "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+
+let iosAudioUnlocked = false;
+
+export function installIosAudioUnlock() {
+  if (iosAudioUnlocked) return;
+  const unlock = () => {
+    if (iosAudioUnlocked) return;
+    const audio = dom["audio-player"];
+    if (!audio) return;
+    iosAudioUnlocked = true;
+    if (!audio.src) {
+      try {
+        audio.src = SILENT_WAV_DATA_URI;
+        const p = audio.play();
+        if (p && typeof p.then === "function") {
+          p.then(() => {
+            if (audio.src === SILENT_WAV_DATA_URI) {
+              audio.pause();
+              audio.removeAttribute("src");
+              audio.load();
+            }
+          }).catch(() => {
+            iosAudioUnlocked = false;
+          });
+        }
+      } catch {
+        iosAudioUnlocked = false;
+      }
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+  };
+
+  window.addEventListener("touchstart", unlock, { passive: true, capture: true });
+  window.addEventListener("pointerdown", unlock, { passive: true, capture: true });
+}
+
+/* ---------------- MEDIA SESSION API (KEYBOARD KEYS, WINDOWS & IPHONE LOCK SCREEN) ---------------- */
+
+let lastPositionSyncMs = 0;
+
+export function updateMediaSessionPositionState(force = false) {
+  if (!("mediaSession" in navigator) || typeof navigator.mediaSession.setPositionState !== "function") {
+    return;
+  }
+  const now = Date.now();
+  if (!force && now - lastPositionSyncMs < 1000) return;
+  const audio = dom["audio-player"];
+  if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
+  const position = Math.max(0, Math.min(audio.duration, Number(audio.currentTime) || 0));
+  lastPositionSyncMs = now;
+  try {
+    navigator.mediaSession.setPositionState({
+      duration: audio.duration,
+      playbackRate: audio.playbackRate || 1,
+      position,
+    });
+  } catch {}
+}
 
 export function setupMediaSessionHandlers() {
   if (!("mediaSession" in navigator)) return;
@@ -333,8 +405,8 @@ export function updateMediaSessionMetadata(track) {
     }
     navigator.mediaSession.metadata = new MediaMetadata({
       title: track.title || "Sin título",
-      artist: track.artist || "SpotiRust",
-      album: "SpotiRust",
+      artist: track.artist || "VelvetBeat",
+      album: "VelvetBeat",
       artwork: track.thumbnail ? [{ src: track.thumbnail, sizes: "512x512" }] : [],
     });
     navigator.mediaSession.playbackState = state.isPlaying ? "playing" : "paused";
@@ -347,12 +419,16 @@ export function updateVolumeUI() {
   const audio = dom["audio-player"];
   if (!audio) return;
   const vol = state.config.muted ? 0 : state.config.volume;
-  audio.volume = vol;
+  try {
+    audio.volume = vol;
+  } catch {}
   audio.muted = state.config.muted;
-  dom["volume-slider"].value = Math.round(vol * 100);
-  updateSliderFill(dom["volume-slider"], vol * 100);
-  dom["icon-vol-high"].classList.toggle("hidden", state.config.muted || vol === 0);
-  dom["icon-vol-mute"].classList.toggle("hidden", !state.config.muted && vol > 0);
+  if (dom["volume-slider"]) {
+    dom["volume-slider"].value = Math.round(vol * 100);
+    updateSliderFill(dom["volume-slider"], vol * 100);
+  }
+  dom["icon-vol-high"]?.classList.toggle("hidden", state.config.muted || vol === 0);
+  dom["icon-vol-mute"]?.classList.toggle("hidden", !state.config.muted && vol > 0);
 }
 
 export function updatePlayerControlsUI() {
@@ -380,16 +456,23 @@ export function updatePlayerControlsUI() {
     dom["player-add-playlist-btn"].classList.add("hidden");
   }
 
+  document.body.classList.toggle("is-playing", Boolean(state.isPlaying));
+
   dom["icon-loading"].classList.toggle("hidden", !state.isResolvingStream);
   dom["icon-play"].classList.toggle("hidden", state.isResolvingStream || state.isPlaying);
   dom["icon-pause"].classList.toggle("hidden", state.isResolvingStream || !state.isPlaying);
 
   dom["btn-shuffle"].classList.toggle("accent-text", state.shuffle);
   dom["btn-shuffle"].classList.toggle("text-zinc-400", !state.shuffle);
+  dom["immersive-shuffle-btn"]?.classList.toggle("accent-text", state.shuffle);
+  dom["immersive-shuffle-btn"]?.classList.toggle("text-zinc-400", !state.shuffle);
 
   dom["btn-repeat"].classList.toggle("accent-text", state.repeatMode !== "off");
   dom["btn-repeat"].classList.toggle("text-zinc-400", state.repeatMode === "off");
   dom["repeat-one-badge"].classList.toggle("hidden", state.repeatMode !== "one");
+  dom["immersive-repeat-btn"]?.classList.toggle("accent-text", state.repeatMode !== "off");
+  dom["immersive-repeat-btn"]?.classList.toggle("text-zinc-400", state.repeatMode === "off");
+  dom["immersive-repeat-one-badge"]?.classList.toggle("hidden", state.repeatMode !== "one");
 
   const radioOn = Boolean(state.config.autoplay_radio);
   dom["btn-toggle-radio"].classList.toggle("accent-text", radioOn);
@@ -399,9 +482,13 @@ export function updatePlayerControlsUI() {
   dom["btn-toggle-radio"].title = radioOn
     ? "Radio automática: Activada (seguirá poniendo canciones parecidas)"
     : "Radio automática: Desactivada";
+  dom["immersive-radio-btn"]?.classList.toggle("accent-text", radioOn);
+  dom["immersive-radio-btn"]?.classList.toggle("accent-border", radioOn);
+  dom["immersive-radio-btn"]?.classList.toggle("text-zinc-300", !radioOn);
 
   updateVolumeUI();
   updateMediaSessionMetadata(current);
+  updateMediaSessionPositionState(true);
   hooks.onImmersiveSync();
 }
 
@@ -513,7 +600,33 @@ async function recordTrackHistory(track) {
     track,
     ...state.library.history.filter((t) => t.id !== track.id),
   ].slice(0, 50);
+  hooks.onTrackPlayed(track);
   await saveLibraryNow();
+}
+
+let lastStatsTrackId = null;
+let lastStatsTime = 0;
+let pendingStatsSecs = 0;
+
+export function handleListeningStatsTick(currentTime) {
+  const cur = getCurrentTrack();
+  if (!cur || !state.isPlaying || !Number.isFinite(currentTime)) return;
+  if (cur.id !== lastStatsTrackId) {
+    lastStatsTrackId = cur.id;
+    lastStatsTime = currentTime;
+    pendingStatsSecs = 0;
+    return;
+  }
+  const delta = currentTime - lastStatsTime;
+  lastStatsTime = currentTime;
+  if (delta > 0 && delta < 5) {
+    pendingStatsSecs += delta;
+    if (pendingStatsSecs >= 10) {
+      const whole = Math.floor(pendingStatsSecs);
+      pendingStatsSecs -= whole;
+      hooks.onListeningSeconds(cur, whole);
+    }
+  }
 }
 
 export async function ensureTrackResolved(track) {
@@ -620,6 +733,7 @@ export async function playQueueIndex(index, { pushHistory = true, startPosition 
   state.retriedTrackId = null;
   state.pendingRestorePosition = 0;
   updatePlayerControlsUI();
+  triggerTrackCutin(track);
   renderQueueDrawer();
   hooks.onViewsNeedTrackHighlight();
 
@@ -663,6 +777,12 @@ export async function playQueueIndex(index, { pushHistory = true, startPosition 
     updatePlayerControlsUI();
     renderQueueDrawer();
     hooks.onViewsNeedTrackHighlight();
+
+    // Immediately warm the next track's stream URL in the background for zero-delay transitions
+    const nextIdx = peekNextIndex(false);
+    if (nextIdx >= 0 && state.queue[nextIdx]) {
+      preloadTrackQuietly(state.queue[nextIdx].id);
+    }
   } catch (err) {
     if (token !== state.playRequestToken) return;
     state.lastHandledErrorToken = token;
@@ -807,6 +927,7 @@ export async function fetchAndAppendRadioTracks() {
     );
 
     const tracks = await invoke("get_radio_tracks", {
+      seedVideoId: seed?.id && !seed.id.startsWith("sp:") ? seed.id : null,
       seedTitle: seed?.title || "",
       seedArtist: seed?.artist || "",
       profile: state.config.profile,
@@ -870,6 +991,18 @@ export function playPrev() {
   playQueueIndex(prevIdx, { pushHistory: false });
 }
 
+const preloadedHoverIds = new Set();
+
+export function preloadTrackQuietly(videoId) {
+  if (!videoId || videoId.startsWith("sp:") || preloadedHoverIds.has(videoId)) return;
+  preloadedHoverIds.add(videoId);
+  if (preloadedHoverIds.size > 80) {
+    const first = preloadedHoverIds.values().next().value;
+    if (first) preloadedHoverIds.delete(first);
+  }
+  invoke("preload_track", { videoId }).catch(() => {});
+}
+
 export function maybePreloadNextTrack() {
   const current = getCurrentTrack();
   if (!current) return;
@@ -922,6 +1055,9 @@ export function setDiscordStatusBadge(status) {
 }
 
 export async function syncDiscordPresence(showFeedback = false) {
+  if (state.platform?.isMobile) {
+    return;
+  }
   if (!state.config.discord_rpc_enabled) {
     try {
       const st = await invoke("clear_discord_presence");
@@ -950,7 +1086,7 @@ export async function syncDiscordPresence(showFeedback = false) {
     : {
         client_id: "",
         title: "Explorando música",
-        artist: "SpotiRust",
+        artist: "VelvetBeat",
         thumbnail: "",
         duration_secs: null,
         elapsed_secs: null,

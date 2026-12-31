@@ -4,54 +4,59 @@ export const LIKED_PLAYLIST_ID = "liked_songs";
 
 export const THEME_PRESETS = [
   {
-    id: "spotify",
-    name: "Spotify Clásico",
-    swatch: "#1DB954",
-    accent: "#1DB954",
-    bgBase: "#000000",
-    bgPanel: "#121212",
-    bgCard: "#181818",
-    bgElevated: "#242424",
+    id: "persona5",
+    name: "Persona 5 Royal",
+    subtitle: "Phantom Crimson",
+    swatch: "#E60012",
+    accent: "#E60012",
+    bgBase: "#060608",
+    bgPanel: "#0e0d11",
+    bgCard: "#151319",
+    bgElevated: "#201c26",
   },
   {
-    id: "rust",
-    name: "Rust Cobrizo",
-    swatch: "#E43B26",
-    accent: "#E43B26",
-    bgBase: "#090606",
-    bgPanel: "#140f0f",
-    bgCard: "#1d1616",
-    bgElevated: "#2a1f1f",
+    id: "persona3",
+    name: "Persona 3 Reload",
+    subtitle: "Dark Hour Cyan",
+    swatch: "#00D4FF",
+    accent: "#00D4FF",
+    bgBase: "#030816",
+    bgPanel: "#071329",
+    bgCard: "#0b1d3d",
+    bgElevated: "#112b57",
   },
   {
-    id: "amoled",
-    name: "AMOLED Negro",
-    swatch: "#000000",
+    id: "persona4",
+    name: "Persona 4 Golden",
+    subtitle: "Midnight Channel",
+    swatch: "#FFD500",
+    accent: "#FFD500",
+    bgBase: "#080808",
+    bgPanel: "#13120e",
+    bgCard: "#1c1a12",
+    bgElevated: "#292618",
+  },
+  {
+    id: "velvet",
+    name: "Velvet Room",
+    subtitle: "Royal Blue & Gold",
+    swatch: "#4F7BFF",
+    accent: "#4F7BFF",
+    bgBase: "#040718",
+    bgPanel: "#091030",
+    bgCard: "#101945",
+    bgElevated: "#18245e",
+  },
+  {
+    id: "phantom_noir",
+    name: "Phantom Noir",
+    subtitle: "AMOLED Manga Ink",
+    swatch: "#FFFFFF",
     accent: "#FFFFFF",
     bgBase: "#000000",
-    bgPanel: "#000000",
-    bgCard: "#090909",
-    bgElevated: "#141414",
-  },
-  {
-    id: "cyberpunk",
-    name: "Cyberpunk Morado",
-    swatch: "#A855F7",
-    accent: "#A855F7",
-    bgBase: "#07040e",
-    bgPanel: "#100a1c",
-    bgCard: "#181029",
-    bgElevated: "#24183d",
-  },
-  {
-    id: "cyan",
-    name: "Minimalista Cian",
-    swatch: "#06B6D4",
-    accent: "#06B6D4",
-    bgBase: "#050a0d",
-    bgPanel: "#0c1419",
-    bgCard: "#121f26",
-    bgElevated: "#1b2d38",
+    bgPanel: "#060606",
+    bgCard: "#0f0f11",
+    bgElevated: "#1a1a1f",
   },
 ];
 
@@ -91,8 +96,8 @@ export const EQ_PRESETS = [
 
 export const state = {
   config: {
-    theme_preset: "spotify",
-    accent_color: "#1DB954",
+    theme_preset: "persona5",
+    accent_color: "#E60012",
     bg_image: "",
     bg_opacity: 0.35,
     bg_blur: 14,
@@ -120,13 +125,20 @@ export const state = {
     recent_searches: [],
     recommendations_cache: null,
     playback_session: null,
+    listening_stats: {
+      total_plays: 0,
+      total_seconds: 0,
+      tracks: {},
+      artists: {},
+      hour_buckets: Array(24).fill(0),
+    },
   },
   recommendations: [],
   isLoadingRecs: false,
   isFetchingRadio: false,
   immersiveOpen: false,
   immersiveShowLyrics: false,
-  visualizerMode: "bars", // "bars" | "wave" | "orbital"
+  visualizerMode: "persona", // "persona" | "bars" | "wave" | "orbital"
   vizRafId: null,
   vizBars: new Float32Array(64),
   vizPeaks: new Float32Array(64),
@@ -137,8 +149,10 @@ export const state = {
   playlistFilterQuery: "",
   playlistRenderLimit: 80,
   searchResults: [],
+  searchPlaylists: [],
   searchQuery: "",
   isSearching: false,
+  remotePreviewPlaylist: null,
   queue: [],
   queueIndex: -1,
   shuffle: false,
@@ -169,6 +183,11 @@ export const state = {
   isCheckingUpdate: false,
   isInstallingUpdate: false,
   isRunningRepair: false,
+  platform: {
+    os: "desktop",
+    isMobile: false,
+    isIos: false,
+  },
   cloud: {
     signedIn: false,
     email: "",
@@ -186,11 +205,14 @@ export function cacheDom() {
     "audio-player",
     "nav-home",
     "nav-search",
+    "nav-wrapped",
     "nav-customize",
     "nav-update-dot",
     "btn-new-playlist",
     "btn-import-playlist",
     "sidebar-playlists",
+    "mobile-menu-btn",
+    "mobile-nav-wrapped",
     "view-title-badge",
     "topbar-search-wrap",
     "search-input",
@@ -216,6 +238,9 @@ export function cacheDom() {
     "search-count-badge",
     "search-recent-wrap",
     "search-recent-chips",
+    "search-playlists-wrap",
+    "search-playlists-badge",
+    "search-playlists-carousel",
     "search-results-grid",
     "view-playlist",
     "playlist-hero",
@@ -225,6 +250,7 @@ export function cacheDom() {
     "playlist-play-btn",
     "playlist-shuffle-btn",
     "playlist-filter-input",
+    "playlist-save-remote-btn",
     "playlist-rename-btn",
     "playlist-delete-btn",
     "playlist-tracks-tbody",
@@ -311,11 +337,17 @@ export function cacheDom() {
     "immersive-time-total",
     "immersive-like-btn",
     "immersive-like-icon",
+    "immersive-add-playlist-btn",
+    "immersive-shuffle-btn",
     "immersive-prev-btn",
     "immersive-play-pause",
     "immersive-icon-play",
     "immersive-icon-pause",
     "immersive-next-btn",
+    "immersive-repeat-btn",
+    "immersive-repeat-one-badge",
+    "immersive-radio-btn",
+    "immersive-queue-btn",
     "btn-mute",
     "icon-vol-high",
     "icon-vol-mute",
@@ -413,6 +445,12 @@ export function cacheDom() {
     "mobile-nav-search",
     "mobile-nav-library",
     "mobile-nav-customize",
+    "wrapped-overlay",
+    "wrapped-progress-bars",
+    "wrapped-close-btn",
+    "wrapped-slide-body",
+    "wrapped-prev-btn",
+    "wrapped-next-btn",
     "toast-container",
   ];
   for (const id of ids) {
@@ -441,9 +479,9 @@ export function formatSeconds(secs) {
 
 export function hexToRgb(hex) {
   const clean = (hex || "").replace("#", "").trim();
-  if (clean.length !== 6) return { r: 29, g: 185, b: 84 };
+  if (clean.length !== 6) return { r: 230, g: 0, b: 18 };
   const num = parseInt(clean, 16);
-  if (Number.isNaN(num)) return { r: 29, g: 185, b: 84 };
+  if (Number.isNaN(num)) return { r: 230, g: 0, b: 18 };
   return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
 }
 
@@ -466,16 +504,13 @@ export function showToast(message, isError = false, durationMs = 3200) {
   const container = dom["toast-container"];
   if (!container) return;
   const el = document.createElement("div");
-  el.className = `px-4 py-2.5 rounded-lg text-sm font-medium shadow-xl border backdrop-blur-md transition-all duration-300 max-w-md ${
-    isError
-      ? "bg-red-950/90 border-red-500/40 text-red-100"
-      : "bg-zinc-900/95 border-white/15 text-white"
-  }`;
-  el.textContent = message;
+  el.className = `persona-toast ${isError ? "is-error" : ""}`;
+  el.innerHTML = `<span class="persona-toast-star" aria-hidden="true">${isError ? "!" : "★"}</span><span class="persona-toast-msg">${escapeHtml(message)}</span>`;
   container.appendChild(el);
   setTimeout(() => {
+    el.style.transition = "opacity 0.24s ease, transform 0.24s ease";
     el.style.opacity = "0";
-    el.style.transform = "translateY(8px)";
+    el.style.transform = "translateX(36px) skewX(-12deg)";
     setTimeout(() => el.remove(), 260);
   }, durationMs);
 }

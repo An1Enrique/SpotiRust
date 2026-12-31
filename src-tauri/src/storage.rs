@@ -155,7 +155,7 @@ mod tests {
     #[tokio::test]
     async fn atomic_config_and_library_roundtrip() {
         let lock = Mutex::new(());
-        let tmp_dir = std::env::temp_dir().join("spotirust_test_portable");
+        let tmp_dir = std::env::temp_dir().join("velvetbeat_test_portable");
         let _ = fs::create_dir_all(&tmp_dir).await;
 
         let cfg_file = tmp_dir.join("config.json");

@@ -9,6 +9,9 @@ on:
     tags:
       - "v*.*.*"
 
+permissions:
+  contents: write
+
 jobs:
   build-ios:
     runs-on: macos-latest
@@ -47,7 +50,15 @@ jobs:
       - name: Initialize Tauri iOS Project
         run: npx --yes @tauri-apps/cli@2 ios init --ci
 
-      - name: Patch Info.plist for Background Audio & Local Proxy
+      - name: Sync VelvetBeat iOS App Icons into Xcode Asset Catalog
+        run: |
+          APPICON_DIR="$(find src-tauri/gen/apple -type d -name 'AppIcon.appiconset' | head -n 1 || true)"
+          if [ -n "$APPICON_DIR" ] && [ -d "src-tauri/icons/ios" ]; then
+            cp -f src-tauri/icons/ios/*.png "$APPICON_DIR"/
+            echo "Synced custom VelvetBeat iOS icons into $APPICON_DIR"
+          fi
+
+      - name: Patch Info.plist for Background Audio, Status Bar & Media Streaming
         run: |
           python3 - <<'EOF'
           import glob, plistlib, sys
@@ -61,6 +72,11 @@ jobs:
           with open(plist_path, "rb") as f:
               data = plistlib.load(f)
 
+          data["CFBundleDisplayName"] = "VelvetBeat"
+          data["LSRequiresIPhoneOS"] = True
+          data["UIStatusBarStyle"] = "UIStatusBarStyleLightContent"
+          data["UIViewControllerBasedStatusBarAppearance"] = False
+
           modes = list(data.get("UIBackgroundModes", []))
           if "audio" not in modes:
               modes.append("audio")
@@ -68,6 +84,7 @@ jobs:
 
           ats = dict(data.get("NSAppTransportSecurity", {}))
           ats["NSAllowsLocalNetworking"] = True
+          ats["NSAllowsArbitraryLoadsInMedia"] = True
           data["NSAppTransportSecurity"] = ats
 
           with open(plist_path, "wb") as f:
@@ -107,16 +124,22 @@ jobs:
             exit 1
           fi
           echo "Packaging: $APP_PATH"
-          rm -rf Payload SpotiRust-unsigned.ipa
+          rm -rf Payload VelvetBeat-unsigned.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
-          zip -qry SpotiRust-unsigned.ipa Payload
+          zip -qry VelvetBeat-unsigned.ipa Payload
           rm -rf Payload
-          ls -lh SpotiRust-unsigned.ipa
+          ls -lh VelvetBeat-unsigned.ipa
 
       - name: Upload Unsigned IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SpotiRust-iOS-Unsigned-IPA
-          path: SpotiRust-unsigned.ipa
+          name: VelvetBeat-iOS-Unsigned-IPA
+          path: VelvetBeat-unsigned.ipa
           retention-days: 30
+
+      - name: Attach IPA to GitHub Release (on tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: VelvetBeat-unsigned.ipa

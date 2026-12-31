@@ -16,6 +16,7 @@ import {
   getCurrentTrack,
   isTrackLiked,
   playListFromIndex,
+  preloadTrackQuietly,
   toggleLikeTrack,
 } from "./audio.js";
 
@@ -33,7 +34,7 @@ export function registerPlaylistNavHooks(partial) {
 export function renderPlaylistCoverHtml(pl, sizeClasses = "w-full h-full") {
   if (pl && pl.id === LIKED_PLAYLIST_ID) {
     return `
-      <div class="${sizeClasses} bg-gradient-to-br from-indigo-600 via-purple-600 to-emerald-400 flex items-center justify-center text-white">
+      <div class="${sizeClasses} bg-gradient-to-br from-[#E60012] via-[#8b1038] to-[#12081e] flex items-center justify-center text-white">
         <svg class="w-1/2 h-1/2 drop-shadow" viewBox="0 0 24 24" fill="currentColor">
           <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>
         </svg>
@@ -69,7 +70,7 @@ export function renderCoverHtml(tracks, sizeClasses = "w-full h-full") {
 
 function updatePlaylistGradientFromTrack(track) {
   const root = document.documentElement;
-  const fallback = hexToRgb(state.config.accent_color || "#1DB954");
+  const fallback = hexToRgb(state.config.accent_color || "#E60012");
   const setRgb = ({ r, g, b }) => {
     root.style.setProperty("--playlist-header-rgb", `${r}, ${g}, ${b}`);
   };
@@ -136,7 +137,7 @@ export function renderSidebarPlaylists() {
         <button
           data-pl-id="${escapeHtml(pl.id)}"
           class="sidebar-pl-btn w-full flex items-center gap-3 p-2 rounded-lg text-left transition cursor-pointer ${
-            active ? "bg-white/15 text-white" : "hover:bg-white/10 text-zinc-300"
+            active ? "persona-pl-active bg-white/15 text-white" : "hover:bg-white/10 text-zinc-300"
           }"
         >
           <div class="w-11 h-11 rounded-md overflow-hidden shrink-0 bg-zinc-800">
@@ -373,6 +374,18 @@ function bindTrackCardEvents(container, tracks) {
     const playBtn = card.querySelector("[data-action='play-card']");
     if (!playBtn) return;
     const idx = Number(playBtn.dataset.idx);
+    let hoverTimer = null;
+    card.addEventListener("mouseenter", () => {
+      const tr = tracks[idx];
+      if (!tr || !tr.id || tr.id.startsWith("sp:")) return;
+      hoverTimer = setTimeout(() => preloadTrackQuietly(tr.id), 160);
+    });
+    card.addEventListener("mouseleave", () => {
+      if (hoverTimer) {
+        clearTimeout(hoverTimer);
+        hoverTimer = null;
+      }
+    });
     card.addEventListener("contextmenu", (e) => {
       if (tracks[idx]) {
         e.preventDefault();
@@ -470,7 +483,7 @@ export function renderRecommendationsShelves() {
       <div class="theme-card rounded-xl p-6 border border-white/10 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div class="text-sm font-bold">Personaliza tus gustos para recibir recomendaciones</div>
-          <div class="text-xs text-zinc-400 mt-0.5">Elige tus géneros y artistas favoritos en Mi Perfil y SpotiRust preparará selecciones para ti.</div>
+          <div class="text-xs text-zinc-400 mt-0.5">Elige tus géneros y artistas favoritos en Mi Perfil y VelvetBeat preparará selecciones para ti.</div>
         </div>
         <button id="home-open-profile-cta" class="px-4 py-2 rounded-full accent-bg text-xs font-bold cursor-pointer">Configurar gustos</button>
       </div>
@@ -482,18 +495,19 @@ export function renderRecommendationsShelves() {
   }
 
   container.innerHTML = state.recommendations
+    .slice(0, 3)
     .map(
       (section, sIdx) => `
-        <div class="space-y-2" data-rec-section="${sIdx}">
+        <div class="space-y-3" data-rec-section="${sIdx}">
           <div class="aeri-section-head">
             <div class="min-w-0">
               <h2 class="text-xl font-bold tracking-tight truncate">${escapeHtml(section.title)}</h2>
-              <p class="text-xs text-zinc-400 mt-0.5 truncate">${escapeHtml(section.subtitle)}</p>
+              <p class="text-xs text-zinc-400 mt-1 truncate">${escapeHtml(section.subtitle)}</p>
             </div>
             <button type="button" data-play-all-section="${sIdx}" class="aeri-play-all-btn">Reproducir todo</button>
           </div>
           <div class="rec-shelf-grid aeri-rec-grid">
-            ${section.tracks.slice(0, 12).map((t, i) => renderTrackRowHtml(t, `rec_${sIdx}`, i)).join("")}
+            ${section.tracks.slice(0, 6).map((t, i) => renderTrackRowHtml(t, `rec_${sIdx}`, i)).join("")}
           </div>
         </div>
       `
@@ -552,7 +566,7 @@ export function renderHomeView() {
           <div class="text-xs text-zinc-400 mt-0.5">Todas tus listas se guardan de forma portable junto a la aplicación.</div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <button id="home-empty-import" class="px-4 py-2 rounded-full bg-[#1DB954]/20 hover:bg-[#1DB954]/30 text-[#1DB954] text-xs font-bold cursor-pointer">Importar lista</button>
+          <button id="home-empty-import" class="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold cursor-pointer">Importar lista</button>
           <button id="home-empty-create-pl" class="px-4 py-2 rounded-full accent-bg text-xs font-bold cursor-pointer">+ Crear lista</button>
         </div>
       </div>
@@ -615,7 +629,7 @@ export function renderHomeView() {
       </div>
     `;
   } else {
-    const recent = state.library.history.slice(0, 15);
+    const recent = state.library.history.slice(0, 8);
     histGrid.innerHTML = recent.map((t, i) => renderAeriCardHtml(t, "history", i)).join("");
     bindTrackCardEvents(histGrid, recent);
   }
@@ -669,8 +683,122 @@ function renderRecentSearches() {
   });
 }
 
+async function openRemotePlaylist(plSummary, { autoPlay = false } = {}) {
+  if (!plSummary?.id) return;
+  showToast(`Cargando playlist "${plSummary.title}"...`, false, 2000);
+  try {
+    const imported = await invoke("fetch_remote_playlist", {
+      playlistId: plSummary.id,
+      fallbackTitle: plSummary.title,
+      fallbackCover: plSummary.thumbnail || null,
+    });
+    const tracks = Array.isArray(imported?.tracks) ? imported.tracks : [];
+    if (tracks.length === 0) {
+      showToast("Esta playlist no tiene canciones disponibles.", true);
+      return;
+    }
+    state.remotePreviewPlaylist = {
+      id: "__remote_preview__",
+      remote_id: plSummary.id,
+      name: imported.name || plSummary.title,
+      cover: imported.cover || plSummary.thumbnail || "",
+      author: plSummary.author || "",
+      tracks,
+      is_remote: true,
+    };
+    state.playlistFilterQuery = "";
+    state.playlistRenderLimit = 80;
+    if (autoPlay) {
+      playListFromIndex(tracks, 0, false);
+    }
+    navHooks.switchView("playlist", "__remote_preview__");
+  } catch (err) {
+    showToast(`No se pudo abrir la playlist: ${err}`, true);
+  }
+}
+
+export function saveRemotePreviewToLibrary() {
+  const remote = state.remotePreviewPlaylist;
+  if (!remote || !remote.tracks?.length) return;
+  const newPl = {
+    id: `pl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    name: remote.name || "Playlist guardada",
+    created_at: Math.floor(Date.now() / 1000),
+    tracks: remote.tracks.map((t) => ({ ...t })),
+    is_system: false,
+  };
+  state.library.playlists.push(newPl);
+  state.remotePreviewPlaylist = null;
+  saveLibraryNow();
+  renderSidebarPlaylists();
+  showToast(`Playlist "${newPl.name}" guardada en Tu Biblioteca`);
+  navHooks.switchView("playlist", newPl.id);
+}
+
+function renderSearchPlaylistsShelf() {
+  const wrap = dom["search-playlists-wrap"];
+  const carousel = dom["search-playlists-carousel"];
+  const badge = dom["search-playlists-badge"];
+  if (!wrap || !carousel) return;
+
+  const list = Array.isArray(state.searchPlaylists) ? state.searchPlaylists : [];
+  if (state.isSearching || !state.searchQuery || list.length === 0) {
+    wrap.classList.add("hidden");
+    carousel.innerHTML = "";
+    return;
+  }
+
+  wrap.classList.remove("hidden");
+  if (badge) badge.textContent = `${list.length} playlists`;
+
+  carousel.innerHTML = list
+    .map(
+      (pl, idx) => `
+        <div class="aeri-card search-pl-card" data-search-pl-idx="${idx}">
+          <div class="aeri-card-art">
+            ${
+              pl.thumbnail
+                ? `<img src="${escapeHtml(pl.thumbnail)}" alt="${escapeHtml(pl.title)}" loading="lazy" />`
+                : `<div class="w-full h-full flex items-center justify-center text-zinc-600"><svg class="w-10 h-10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6Z"/></svg></div>`
+            }
+            <span class="absolute top-2 left-2 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider bg-black/85 text-white border border-white/40" style="transform:skewX(-8deg)">Playlist</span>
+            <button
+              type="button"
+              data-search-pl-play="${idx}"
+              title="Reproducir playlist"
+              class="aeri-card-play"
+            >
+              <svg class="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v14l11-7-11-7Z"/></svg>
+            </button>
+          </div>
+          <div class="min-w-0">
+            <div class="text-sm font-bold text-white truncate" title="${escapeHtml(pl.title)}">${escapeHtml(pl.title)}</div>
+            <div class="text-xs text-zinc-400 truncate mt-0.5">${escapeHtml(pl.subtitle || pl.author || "Playlist")}</div>
+          </div>
+        </div>
+      `
+    )
+    .join("");
+
+  carousel.querySelectorAll(".search-pl-card").forEach((card) => {
+    const idx = Number(card.dataset.searchPlIdx);
+    card.addEventListener("click", () => {
+      if (list[idx]) openRemotePlaylist(list[idx], { autoPlay: false });
+    });
+  });
+
+  carousel.querySelectorAll("[data-search-pl-play]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const idx = Number(btn.dataset.searchPlPlay);
+      if (list[idx]) openRemotePlaylist(list[idx], { autoPlay: true });
+    });
+  });
+}
+
 export function renderSearchView() {
   renderRecentSearches();
+  renderSearchPlaylistsShelf();
   const grid = dom["search-results-grid"];
   if (state.isSearching) {
     grid.classList.remove("search-rows-mobile");
@@ -715,16 +843,17 @@ export function renderSearchView() {
     return;
   }
 
+  const displayTracks = state.searchResults.slice(0, 9);
   dom["search-status-title"].textContent = `Resultados para "${state.searchQuery}"`;
-  dom["search-count-badge"].textContent = `${state.searchResults.length} canciones`;
+  dom["search-count-badge"].textContent = `${displayTracks.length} canciones`;
   const isMobile = window.innerWidth <= 768;
   grid.classList.toggle("search-rows-mobile", isMobile);
-  grid.innerHTML = state.searchResults
+  grid.innerHTML = displayTracks
     .map((t, i) =>
       isMobile ? renderTrackRowHtml(t, "search", i) : renderTrackCardHtml(t, "search", i)
     )
     .join("");
-  bindTrackCardEvents(grid, state.searchResults);
+  bindTrackCardEvents(grid, displayTracks);
 }
 
 export async function performSearch(query) {
@@ -735,20 +864,36 @@ export async function performSearch(query) {
   if (!trimmed) {
     state.isSearching = false;
     state.searchResults = [];
+    state.searchPlaylists = [];
     renderSearchView();
     return;
   }
 
   const token = ++activeSearchToken;
   state.isSearching = true;
+  state.searchPlaylists = [];
   renderSearchView();
 
   try {
-    const results = await invoke("search_tracks", { query: trimmed });
+    const [tracksRes, playlistsRes] = await Promise.allSettled([
+      invoke("search_tracks", { query: trimmed }),
+      invoke("search_playlists", { query: trimmed }),
+    ]);
     if (token !== activeSearchToken) return;
-    state.searchResults = Array.isArray(results) ? results : [];
+
+    if (tracksRes.status === "rejected" && playlistsRes.status === "rejected") {
+      throw tracksRes.reason;
+    }
+
+    state.searchResults =
+      tracksRes.status === "fulfilled" && Array.isArray(tracksRes.value) ? tracksRes.value : [];
+    state.searchPlaylists =
+      playlistsRes.status === "fulfilled" && Array.isArray(playlistsRes.value)
+        ? playlistsRes.value
+        : [];
     state.isSearching = false;
-    if (state.searchResults.length > 0) {
+
+    if (state.searchResults.length > 0 || state.searchPlaylists.length > 0) {
       recordRecentSearch(trimmed);
     }
     renderSearchView();
@@ -756,6 +901,7 @@ export async function performSearch(query) {
     if (token !== activeSearchToken) return;
     state.isSearching = false;
     state.searchResults = [];
+    state.searchPlaylists = [];
     renderSearchView();
     showToast(`No se pudo realizar la búsqueda: ${err}`, true);
   }
@@ -768,17 +914,25 @@ export const debouncedSearch = debounce((val) => {
 /* ---------------- PLAYLIST VIEW (UNLIMITED TRACKS, FILTER & DRAG/DROP) ---------------- */
 
 export function renderPlaylistView() {
-  const pl = state.library.playlists.find((p) => p.id === state.activePlaylistId);
+  const isRemote = state.activePlaylistId === "__remote_preview__";
+  const pl = isRemote
+    ? state.remotePreviewPlaylist
+    : state.library.playlists.find((p) => p.id === state.activePlaylistId);
   if (!pl) {
     navHooks.switchView("home");
     return;
   }
 
   const isLikedPl = pl.id === LIKED_PLAYLIST_ID || Boolean(pl.is_system);
-  dom["playlist-cover-box"].innerHTML = renderPlaylistCoverHtml(pl);
+  if (isRemote && pl.cover) {
+    dom["playlist-cover-box"].innerHTML = `<img src="${escapeHtml(pl.cover)}" alt="" class="w-full h-full object-cover" />`;
+  } else {
+    dom["playlist-cover-box"].innerHTML = renderPlaylistCoverHtml(pl);
+  }
   dom["playlist-title-heading"].textContent = pl.name;
-  dom["playlist-rename-btn"].classList.toggle("hidden", isLikedPl);
-  dom["playlist-delete-btn"].classList.toggle("hidden", isLikedPl);
+  dom["playlist-save-remote-btn"]?.classList.toggle("hidden", !isRemote);
+  dom["playlist-rename-btn"].classList.toggle("hidden", isLikedPl || isRemote);
+  dom["playlist-delete-btn"].classList.toggle("hidden", isLikedPl || isRemote);
 
   if (dom["playlist-filter-input"] && document.activeElement !== dom["playlist-filter-input"]) {
     dom["playlist-filter-input"].value = state.playlistFilterQuery;
@@ -853,7 +1007,7 @@ export function renderPlaylistView() {
   }
 
   const currentId = getCurrentTrack()?.id;
-  const allowDrag = !filter;
+  const allowDrag = !filter && !isRemote;
 
   tbody.innerHTML = visibleSlice
     .map(({ track: t, origIdx }) => {
@@ -891,11 +1045,15 @@ export function renderPlaylistView() {
                   <path d="m17 12 4 3-4 3v-6Z" fill="currentColor" stroke="none"/>
                 </svg>
               </button>
-              <button data-remove-idx="${origIdx}" title="Quitar de la lista" class="p-1.5 rounded-full text-zinc-400 hover:text-red-400 hover:bg-white/10 cursor-pointer">
+              ${
+                isRemote
+                  ? ""
+                  : `<button data-remove-idx="${origIdx}" title="Quitar de la lista" class="p-1.5 rounded-full text-zinc-400 hover:text-red-400 hover:bg-white/10 cursor-pointer">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
-              </button>
+              </button>`
+              }
             </div>
           </td>
         </tr>

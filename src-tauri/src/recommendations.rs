@@ -5,9 +5,13 @@ use tokio::sync::{Mutex, RwLock};
 
 use crate::models::{
     LibraryData, RecommendationSection, RecommendationsCache, Track, UserProfile,
+    LIKED_PLAYLIST_ID,
 };
-use crate::music_provider::provider_search_limit as search_ytdlp_limit;
+use crate::music_provider::{
+    fetch_related_tracks_ytmusic, provider_search_limit as search_ytdlp_limit,
+};
 use crate::storage::{load_or_init_library, save_library_file};
+use crate::ytdlp::is_valid_video_id;
 
 pub const RECOMMENDATIONS_TTL_SECS: u64 = 6 * 3600;
 const MIN_SINGLE_TRACK_SECS: u64 = 60;
@@ -60,7 +64,32 @@ pub fn build_profile_signature(profile: &UserProfile) -> String {
 }
 
 fn pick_seed_artist(profile: &UserProfile, library: &LibraryData) -> String {
-    let mut candidates: Vec<String> = profile
+    // Prioritize what the user has ACTUALLY been listening to recently!
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for (idx, t) in library.history.iter().take(25).enumerate() {
+        let artist = t.artist.trim();
+        if !artist.is_empty() && artist != "Artista desconocido" {
+            let recency_weight = if idx < 5 { 3 } else { 1 };
+            *counts.entry(artist.to_string()).or_insert(0) += recency_weight;
+        }
+    }
+    if let Some(liked) = library.playlists.iter().find(|p| p.id == LIKED_PLAYLIST_ID) {
+        for t in liked.tracks.iter().take(15) {
+            let artist = t.artist.trim();
+            if !artist.is_empty() && artist != "Artista desconocido" {
+                *counts.entry(artist.to_string()).or_insert(0) += 2;
+            }
+        }
+    }
+    if !counts.is_empty() {
+        let mut ranked: Vec<(String, usize)> = counts.into_iter().collect();
+        ranked.sort_by(|a, b| b.1.cmp(&a.1));
+        let top: Vec<String> = ranked.into_iter().take(4).map(|(a, _)| a).collect();
+        let idx = pseudo_random_index(top.len(), 7);
+        return top[idx].clone();
+    }
+
+    let candidates: Vec<String> = profile
         .favorite_artists
         .iter()
         .map(|a| a.trim().to_string())
@@ -68,23 +97,63 @@ fn pick_seed_artist(profile: &UserProfile, library: &LibraryData) -> String {
         .collect();
 
     if candidates.is_empty() {
-        let mut counts: HashMap<String, usize> = HashMap::new();
-        for t in library.history.iter().take(30) {
-            let artist = t.artist.trim();
-            if !artist.is_empty() && artist != "Artista desconocido" {
-                *counts.entry(artist.to_string()).or_insert(0) += 1;
-            }
-        }
-        let mut ranked: Vec<(String, usize)> = counts.into_iter().collect();
-        ranked.sort_by(|a, b| b.1.cmp(&a.1));
-        candidates = ranked.into_iter().take(5).map(|(a, _)| a).collect();
-    }
-
-    if candidates.is_empty() {
         return "Daft Punk".to_string();
     }
     let idx = pseudo_random_index(candidates.len(), 7);
     candidates[idx].clone()
+}
+
+fn pick_recent_seed_tracks(library: &LibraryData) -> Vec<Track> {
+    let mut seeds: Vec<Track> = Vec::new();
+    let mut seen_artists: HashSet<String> = HashSet::new();
+
+    // 1. Most recently played tracks first (excluding duplicates by artist so shelves feel diverse)
+    for t in library.history.iter().take(12) {
+        if is_valid_video_id(&t.id) {
+            let key = t.artist.trim().to_lowercase();
+            if seen_artists.insert(key) {
+                seeds.push(t.clone());
+                if seeds.len() >= 2 {
+                    return seeds;
+                }
+            }
+        }
+    }
+
+    // 2. Fallback to Liked Songs if history has fewer than 2 distinct artists
+    if let Some(liked) = library.playlists.iter().find(|p| p.id == LIKED_PLAYLIST_ID) {
+        for t in liked.tracks.iter().take(12) {
+            if is_valid_video_id(&t.id) {
+                let key = t.artist.trim().to_lowercase();
+                if seen_artists.insert(key) {
+                    seeds.push(t.clone());
+                    if seeds.len() >= 2 {
+                        return seeds;
+                    }
+                }
+            }
+        }
+    }
+
+    seeds
+}
+
+fn build_dynamic_signature(profile: &UserProfile, library: &LibraryData) -> String {
+    let base = build_profile_signature(profile);
+    let recent_ids: Vec<&str> = library
+        .history
+        .iter()
+        .take(3)
+        .map(|t| t.id.as_str())
+        .collect();
+    let liked_head = library
+        .playlists
+        .iter()
+        .find(|p| p.id == LIKED_PLAYLIST_ID)
+        .and_then(|p| p.tracks.first())
+        .map(|t| t.id.as_str())
+        .unwrap_or("");
+    format!("{base}|h:{}|l:{liked_head}", recent_ids.join(","))
 }
 
 fn pick_seed_genre(profile: &UserProfile) -> String {
@@ -183,14 +252,16 @@ fn filter_and_dedupe_tracks(
     out
 }
 
-/// Returns personalized Home recommendations using a 6-hour RAM + disk (`library.json`) cache.
+/// Returns personalized Home recommendations using a smart cache that automatically
+/// evolves whenever the user listens to new songs or likes tracks.
 pub async fn get_or_refresh_recommendations(
     profile: &UserProfile,
     force_refresh: bool,
     ram_cache: &Arc<RwLock<Option<RecommendationsCache>>>,
     io_lock: &Mutex<()>,
 ) -> Result<RecommendationsCache, String> {
-    let signature = build_profile_signature(profile);
+    let library = load_or_init_library(io_lock).await.unwrap_or_default();
+    let signature = build_dynamic_signature(profile, &library);
     let now = now_unix_secs();
 
     if !force_refresh {
@@ -205,24 +276,24 @@ pub async fn get_or_refresh_recommendations(
         }
 
         // 2. Check disk cache inside library.json
-        if let Ok(lib) = load_or_init_library(io_lock).await {
-            if let Some(disk_cache) = lib.recommendations_cache {
-                if is_cache_valid(&disk_cache, &signature, now) {
-                    let mut w = ram_cache.write().await;
-                    *w = Some(disk_cache.clone());
-                    return Ok(disk_cache);
-                }
+        if let Some(disk_cache) = library.recommendations_cache.clone() {
+            if is_cache_valid(&disk_cache, &signature, now) {
+                let mut w = ram_cache.write().await;
+                *w = Some(disk_cache.clone());
+                return Ok(disk_cache);
             }
         }
     }
 
-    let library = load_or_init_library(io_lock).await.unwrap_or_default();
     let display_name = if profile.name.trim().is_empty() {
         "ti".to_string()
     } else {
         profile.name.trim().to_string()
     };
 
+    let seed_tracks = pick_recent_seed_tracks(&library);
+    let primary_seed = seed_tracks.first().cloned();
+    let secondary_seed = seed_tracks.get(1).cloned();
     let seed_artist = pick_seed_artist(profile, &library);
     let seed_genre = pick_seed_genre(profile);
 
@@ -239,26 +310,71 @@ pub async fn get_or_refresh_recommendations(
         }
     }
     let mix_query = if mix_terms.is_empty() {
-        format!("{seed_artist} {seed_genre} official audio")
+        format!("{seed_artist} {seed_genre}")
     } else {
-        format!("{} official audio", mix_terms.join(" "))
+        mix_terms.join(" ")
     };
 
-    let artist_query = format!("{seed_artist} official audio");
-    let genre_query = format!("{seed_genre} song official audio");
+    let artist_query = seed_artist.clone();
+    let genre_query = format!("{seed_genre} music");
 
-    // Fetch all 3 shelves concurrently via yt-dlp (CREATE_NO_WINDOW), fetching 20 so duration filtering leaves 8 crisp songs
-    let (mix_res, artist_res, genre_res) = tokio::join!(
-        search_ytdlp_limit(&mix_query, 20),
-        search_ytdlp_limit(&artist_query, 20),
-        search_ytdlp_limit(&genre_query, 20)
+    let primary_vid = primary_seed.as_ref().map(|t| t.id.clone()).unwrap_or_default();
+    let secondary_vid = secondary_seed.as_ref().map(|t| t.id.clone()).unwrap_or_default();
+
+    // Fetch real music-graph related shelves + profile shelves concurrently (~250ms total!)
+    let (rel1_res, rel2_res, mix_res, artist_res, genre_res) = tokio::join!(
+        async {
+            if primary_vid.is_empty() {
+                Ok(Vec::new())
+            } else {
+                fetch_related_tracks_ytmusic(&primary_vid, 18).await
+            }
+        },
+        async {
+            if secondary_vid.is_empty() {
+                Ok(Vec::new())
+            } else {
+                fetch_related_tracks_ytmusic(&secondary_vid, 16).await
+            }
+        },
+        search_ytdlp_limit(&mix_query, 18),
+        search_ytdlp_limit(&artist_query, 18),
+        search_ytdlp_limit(&genre_query, 18)
     );
 
     let mut seen_ids = HashSet::new();
+    // Avoid repeating the exact seed tracks themselves in the "Similar to X" shelves
+    for st in &seed_tracks {
+        seen_ids.insert(st.id.clone());
+    }
     let mut sections = Vec::new();
 
+    if let (Some(seed), Ok(tracks)) = (&primary_seed, rel1_res) {
+        let clean = filter_and_dedupe_tracks(tracks, &mut seen_ids, 9);
+        if !clean.is_empty() {
+            sections.push(RecommendationSection {
+                id: "similar_recent_1".to_string(),
+                title: format!("Similar a «{}»", seed.title),
+                subtitle: format!("Porque escuchaste a {} — temas con la misma vibra", seed.artist),
+                tracks: clean,
+            });
+        }
+    }
+
+    if let (Some(seed), Ok(tracks)) = (&secondary_seed, rel2_res) {
+        let clean = filter_and_dedupe_tracks(tracks, &mut seen_ids, 9);
+        if !clean.is_empty() {
+            sections.push(RecommendationSection {
+                id: "similar_recent_2".to_string(),
+                title: format!("Más como {}", seed.artist),
+                subtitle: format!("Basado en «{}» y tus escuchas recientes", seed.title),
+                tracks: clean,
+            });
+        }
+    }
+
     if let Ok(tracks) = mix_res {
-        let clean = filter_and_dedupe_tracks(tracks, &mut seen_ids, 8);
+        let clean = filter_and_dedupe_tracks(tracks, &mut seen_ids, 9);
         if !clean.is_empty() {
             sections.push(RecommendationSection {
                 id: "made_for_you".to_string(),
@@ -270,19 +386,19 @@ pub async fn get_or_refresh_recommendations(
     }
 
     if let Ok(tracks) = artist_res {
-        let clean = filter_and_dedupe_tracks(tracks, &mut seen_ids, 8);
+        let clean = filter_and_dedupe_tracks(tracks, &mut seen_ids, 9);
         if !clean.is_empty() {
             sections.push(RecommendationSection {
                 id: "because_artist".to_string(),
                 title: format!("Porque escuchas a {seed_artist}"),
-                subtitle: "Temas relacionados con tus artistas favoritos".to_string(),
+                subtitle: "Temas relacionados con tus artistas más escuchados".to_string(),
                 tracks: clean,
             });
         }
     }
 
     if let Ok(tracks) = genre_res {
-        let clean = filter_and_dedupe_tracks(tracks, &mut seen_ids, 8);
+        let clean = filter_and_dedupe_tracks(tracks, &mut seen_ids, 9);
         if !clean.is_empty() {
             sections.push(RecommendationSection {
                 id: "explore_genre".to_string(),
@@ -309,7 +425,7 @@ pub async fn get_or_refresh_recommendations(
         *w = Some(new_cache.clone());
     }
 
-    // Persist cache inside library.json for instant startup within 6h
+    // Persist cache inside library.json
     if let Ok(mut latest_lib) = load_or_init_library(io_lock).await {
         latest_lib.recommendations_cache = Some(new_cache.clone());
         let _ = save_library_file(&latest_lib, io_lock).await;
@@ -318,33 +434,45 @@ pub async fn get_or_refresh_recommendations(
     Ok(new_cache)
 }
 
-/// Fetches similar tracks for Autoplay Radio mode when the playback queue reaches the end.
+/// Fetches genuinely similar tracks for Autoplay Radio mode using YouTube Music's `RDAMVM`
+/// radio graph first (falling back to catalog search when no video ID is available).
 pub async fn fetch_radio_tracks(
+    seed_video_id: Option<&str>,
     seed_title: &str,
     seed_artist: &str,
     profile: &UserProfile,
     exclude_ids: &[String],
 ) -> Result<Vec<Track>, String> {
-    let excluded: HashSet<&str> = exclude_ids.iter().map(|s| s.as_str()).collect();
+    let mut seen: HashSet<String> = exclude_ids.iter().cloned().collect();
+
+    if let Some(vid) = seed_video_id {
+        if is_valid_video_id(vid) {
+            if let Ok(related) = fetch_related_tracks_ytmusic(vid, 24).await {
+                let fresh = filter_and_dedupe_tracks(related, &mut seen, 8);
+                if !fresh.is_empty() {
+                    return Ok(fresh);
+                }
+            }
+        }
+    }
 
     let query = if !seed_artist.trim().is_empty() && seed_artist.trim() != "Artista desconocido" {
         if !seed_title.trim().is_empty() {
-            format!("{} {} official audio", seed_artist.trim(), seed_title.trim())
+            format!("{} {}", seed_artist.trim(), seed_title.trim())
         } else {
-            format!("{} official audio", seed_artist.trim())
+            seed_artist.trim().to_string()
         }
     } else if !profile.favorite_artists.is_empty() {
         let idx = pseudo_random_index(profile.favorite_artists.len(), 19);
-        format!("{} official audio", profile.favorite_artists[idx])
+        profile.favorite_artists[idx].clone()
     } else if !profile.favorite_genres.is_empty() {
         let idx = pseudo_random_index(profile.favorite_genres.len(), 23);
-        format!("{} song official audio", profile.favorite_genres[idx])
+        format!("{} music", profile.favorite_genres[idx])
     } else {
-        "top hits official audio".to_string()
+        "top hits".to_string()
     };
 
     let raw = search_ytdlp_limit(&query, 18).await?;
-    let mut seen: HashSet<String> = excluded.into_iter().map(|s| s.to_string()).collect();
     let fresh = filter_and_dedupe_tracks(raw, &mut seen, 6);
 
     Ok(fresh)
@@ -435,24 +563,27 @@ mod tests {
 
         let first = get_or_refresh_recommendations(&profile, true, &ram_cache, &io_lock)
             .await
-            .expect("Debe generar recomendaciones con yt-dlp");
-        assert_eq!(first.sections.len(), 3);
-        assert!(first.sections[0].title.contains("Hecho para Anri"));
-        assert!(first.sections[1].title.contains("Porque escuchas a Daft Punk"));
-        assert!(first.sections[2].title.contains("Explora tu vibra (Synthwave)"));
+            .expect("Debe generar recomendaciones musicales");
+        assert!(first.sections.len() >= 3);
 
         // Second call must hit RAM cache instantaneously
         let t0 = std::time::Instant::now();
         let second = get_or_refresh_recommendations(&profile, false, &ram_cache, &io_lock)
             .await
             .expect("Cache de recomendaciones debe responder");
-        assert_eq!(second.sections.len(), 3);
+        assert_eq!(second.sections.len(), first.sections.len());
         assert!(t0.elapsed().as_millis() < 30, "Cache tardó {:?}", t0.elapsed());
 
         let exclude = vec![first.sections[0].tracks[0].id.clone()];
-        let radio = fetch_radio_tracks("Instant Crush", "Daft Punk", &profile, &exclude)
-            .await
-            .expect("Radio debe devolver temas similares");
+        let radio = fetch_radio_tracks(
+            Some(&first.sections[0].tracks[0].id),
+            "Instant Crush",
+            "Daft Punk",
+            &profile,
+            &exclude,
+        )
+        .await
+        .expect("Radio debe devolver temas similares");
         assert!(!radio.is_empty());
         assert!(radio.iter().all(|t| t.id != exclude[0]));
     }

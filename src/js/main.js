@@ -29,6 +29,8 @@ import {
   enqueueTrackNext,
   getCurrentTrack,
   handleCrossfadeTick,
+  handleListeningStatsTick,
+  installIosAudioUnlock,
   maybePreloadNextTrack,
   playListFromIndex,
   playNext,
@@ -44,6 +46,7 @@ import {
   toggleLikeTrack,
   togglePlayPause,
   tryAutoSkipAfterError,
+  updateMediaSessionPositionState,
   updatePlayerControlsUI,
   updateVolumeUI,
 } from "./audio.js";
@@ -77,6 +80,7 @@ import {
   renderSearchView,
   renderSidebarPlaylists,
   requestDeleteActivePlaylist,
+  saveRemotePreviewToLibrary,
   setImportTab,
 } from "./playlists.js";
 import {
@@ -96,6 +100,28 @@ import {
   saveProfileModal,
   updateProfileAvatarPreview,
 } from "./settings.js";
+import {
+  initPersonaClickEffects,
+  initPersonaParallax,
+  initProtagonistPoseStage,
+  playBootSplash,
+  setProtagonistPose,
+  spawnComicCallout,
+  startAmbientPersonaCanvas,
+  startPersonaClockHud,
+  triggerSlashTransition,
+  updateStageWatermark,
+} from "./persona-fx.js";
+import {
+  closeWrappedModal,
+  isWrappedOpen,
+  nextWrappedSlide,
+  openWrappedModal,
+  prevWrappedSlide,
+  recordListeningSeconds,
+  recordTrackPlayStat,
+  registerWrappedHooks,
+} from "./wrapped.js";
 
 /* ---------------- NAVIGATION & RIGHT DRAWER (QUEUE / LYRICS) ---------------- */
 
@@ -104,14 +130,22 @@ function setMobileSidebarOpen(open) {
   dom["mobile-sidebar-backdrop"]?.classList.toggle("hidden", !open);
 }
 
+let hasCompletedFirstViewSwitch = false;
+
 function switchView(viewName, playlistId = null) {
   setMobileSidebarOpen(false);
+  const viewChanged =
+    state.currentView !== viewName || (playlistId !== null && state.activePlaylistId !== playlistId);
+  if (hasCompletedFirstViewSwitch && viewChanged) {
+    triggerSlashTransition();
+  }
+  hasCompletedFirstViewSwitch = true;
+
   state.currentView = viewName;
   if (playlistId !== null) {
     state.activePlaylistId = playlistId;
   }
 
-  dom["view-home"].classList.toggle("hidden", viewName !== "home");
   dom["view-home"].classList.toggle("hidden", viewName !== "home");
   dom["view-search"].classList.toggle("hidden", viewName !== "search");
   dom["view-playlist"].classList.toggle("hidden", viewName !== "playlist");
@@ -131,12 +165,16 @@ function switchView(viewName, playlistId = null) {
     home: "Inicio",
     search: "Buscar",
     playlist: "Playlist",
-    customize: "Ajustes y Personalización",
+    customize: "Sistema y Tema",
   };
-  dom["view-title-badge"].textContent = titles[viewName] || "SpotiRust";
+  dom["view-title-badge"].textContent = titles[viewName] || "VelvetBeat";
+  updateStageWatermark(viewName);
+  const viewPoseMap = { home: "home", search: "search", playlist: "home", customize: "system" };
+  setProtagonistPose(viewPoseMap[viewName] || "home", { focus: false });
 
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     const isActive = btn.dataset.nav === viewName;
+    btn.classList.toggle("persona-nav-active", isActive);
     btn.classList.toggle("bg-white/15", isActive);
     btn.classList.toggle("text-white", isActive);
     btn.classList.toggle("text-zinc-300", !isActive);
@@ -190,7 +228,14 @@ function setupEvents() {
   // Navigation
   dom["nav-home"].addEventListener("click", () => switchView("home"));
   dom["nav-search"].addEventListener("click", () => switchView("search"));
+  dom["nav-wrapped"]?.addEventListener("click", () => {
+    setMobileSidebarOpen(false);
+    openWrappedModal();
+  });
   dom["nav-customize"].addEventListener("click", () => switchView("customize"));
+  dom["wrapped-close-btn"]?.addEventListener("click", closeWrappedModal);
+  dom["wrapped-prev-btn"]?.addEventListener("click", prevWrappedSlide);
+  dom["wrapped-next-btn"]?.addEventListener("click", nextWrappedSlide);
   dom["topbar-customize-btn"].addEventListener("click", () => switchView("customize"));
   dom["topbar-account-btn"]?.addEventListener("click", () => openAccountModal("signin"));
   dom["btn-cloud-open-login"]?.addEventListener("click", () => openAccountModal("signin"));
@@ -319,8 +364,13 @@ function setupEvents() {
     openPlaylistModal("create_and_add");
   });
 
+  const getActivePlaylistObj = () =>
+    state.activePlaylistId === "__remote_preview__"
+      ? state.remotePreviewPlaylist
+      : state.library.playlists.find((p) => p.id === state.activePlaylistId);
+
   dom["playlist-play-btn"].addEventListener("click", () => {
-    const pl = state.library.playlists.find((p) => p.id === state.activePlaylistId);
+    const pl = getActivePlaylistObj();
     if (pl && pl.tracks.length > 0) {
       playListFromIndex(pl.tracks, 0, false);
     } else {
@@ -329,13 +379,15 @@ function setupEvents() {
   });
 
   dom["playlist-shuffle-btn"].addEventListener("click", () => {
-    const pl = state.library.playlists.find((p) => p.id === state.activePlaylistId);
+    const pl = getActivePlaylistObj();
     if (pl && pl.tracks.length > 0) {
       playListFromIndex(pl.tracks, 0, true);
     } else {
       showToast("La lista está vacía");
     }
   });
+
+  dom["playlist-save-remote-btn"]?.addEventListener("click", saveRemotePreviewToLibrary);
 
   dom["playlist-filter-input"]?.addEventListener("input", (e) => {
     state.playlistFilterQuery = e.target.value;
@@ -406,6 +458,7 @@ function setupEvents() {
     dom["time-total"].textContent = formatSeconds(dur);
     dom["immersive-seek-slider"].max = dur || 100;
     dom["immersive-time-total"].textContent = formatSeconds(dur);
+    updateMediaSessionPositionState(true);
   });
   audio.addEventListener("timeupdate", () => {
     const cur = audio.currentTime || 0;
@@ -428,6 +481,8 @@ function setupEvents() {
     }
     syncLyricsHighlight(cur);
     handleCrossfadeTick(cur, audio.duration);
+    handleListeningStatsTick(cur);
+    updateMediaSessionPositionState(false);
     maybePreloadNextTrack();
     savePlaybackSessionDebounced();
   });
@@ -440,7 +495,7 @@ function setupEvents() {
     }
   });
   audio.addEventListener("error", async () => {
-    if (!audio.src) return;
+    if (!audio.src || audio.src.startsWith("data:audio/wav")) return;
     if (state.lastHandledErrorToken === state.playRequestToken) return;
     const errToken = state.playRequestToken;
     const recovered = await retryCurrentTrackFreshStream();
@@ -475,6 +530,7 @@ function setupEvents() {
         audio.currentTime = Math.max(0, Math.min(audio.duration, val));
       }
       state.isSeeking = false;
+      updateMediaSessionPositionState(true);
       syncDiscordPresence(false);
     });
   };
@@ -490,18 +546,27 @@ function setupEvents() {
     openImmersiveMode();
   });
   dom["immersive-close-btn"].addEventListener("click", closeImmersiveMode);
-  // Swipe down gesture on mobile to close fullscreen player naturally
+  // Swipe gestures on mobile inside fullscreen player: swipe down to close, swipe left/right to skip track
+  let touchStartX = null;
   let touchStartY = null;
   dom["immersive-overlay"]?.addEventListener("touchstart", (e) => {
     if (e.target.closest("input, #immersive-lyrics-content")) return;
+    touchStartX = e.touches?.[0]?.clientX ?? null;
     touchStartY = e.touches?.[0]?.clientY ?? null;
   }, { passive: true });
   dom["immersive-overlay"]?.addEventListener("touchend", (e) => {
-    if (touchStartY === null) return;
+    if (touchStartY === null || touchStartX === null) return;
+    const endX = e.changedTouches?.[0]?.clientX ?? touchStartX;
     const endY = e.changedTouches?.[0]?.clientY ?? touchStartY;
-    if (endY - touchStartY > 90) {
+    const dx = endX - touchStartX;
+    const dy = endY - touchStartY;
+    if (dy > 85 && Math.abs(dy) > Math.abs(dx) * 1.2) {
       closeImmersiveMode();
+    } else if (!state.immersiveShowLyrics && Math.abs(dx) > 75 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+      if (dx < 0) playNext(false);
+      else playPrev();
     }
+    touchStartX = null;
     touchStartY = null;
   }, { passive: true });
   dom["immersive-lyrics-toggle"]?.addEventListener("click", toggleImmersiveLyrics);
@@ -518,6 +583,17 @@ function setupEvents() {
   dom["immersive-like-btn"].addEventListener("click", () => {
     const cur = getCurrentTrack();
     if (cur) toggleLikeTrack(cur);
+  });
+  dom["immersive-add-playlist-btn"]?.addEventListener("click", () => {
+    const cur = getCurrentTrack();
+    if (cur) openAddToPlaylistModal(cur);
+  });
+  dom["immersive-shuffle-btn"]?.addEventListener("click", () => dom["btn-shuffle"]?.click());
+  dom["immersive-repeat-btn"]?.addEventListener("click", () => dom["btn-repeat"]?.click());
+  dom["immersive-radio-btn"]?.addEventListener("click", () => dom["btn-toggle-radio"]?.click());
+  dom["immersive-queue-btn"]?.addEventListener("click", () => {
+    closeImmersiveMode();
+    if (state.rightDrawerMode !== "queue") setRightDrawer("queue");
   });
   document.querySelectorAll(".viz-mode-btn").forEach((btn) => {
     btn.addEventListener("click", () => setVisualizerMode(btn.dataset.vizMode));
@@ -558,15 +634,77 @@ function setupEvents() {
   dom["btn-backup-export"]?.addEventListener("click", handleExportBackup);
   dom["btn-backup-import"]?.addEventListener("click", handleImportBackup);
 
-  // Mobile bottom navigation & slide-over library drawer
+  // Mobile bottom navigation, topbar Persona menu trigger & touch swipe drawer
   dom["mobile-nav-home"]?.addEventListener("click", () => switchView("home"));
   dom["mobile-nav-search"]?.addEventListener("click", () => switchView("search"));
+  dom["mobile-nav-wrapped"]?.addEventListener("click", () => {
+    setMobileSidebarOpen(false);
+    openWrappedModal();
+  });
   dom["mobile-nav-customize"]?.addEventListener("click", () => switchView("customize"));
-  dom["mobile-nav-library"]?.addEventListener("click", () => {
+  const toggleMobileMenu = () => {
     const isOpen = dom["sidebar-shell"]?.classList.contains("mobile-open");
     setMobileSidebarOpen(!isOpen);
-  });
+  };
+  dom["mobile-nav-library"]?.addEventListener("click", toggleMobileMenu);
+  dom["mobile-menu-btn"]?.addEventListener("click", toggleMobileMenu);
   dom["mobile-sidebar-backdrop"]?.addEventListener("click", () => setMobileSidebarOpen(false));
+
+  // iPhone edge-swipe right from left screen edge to open Persona Menu, swipe left on drawer to close
+  let edgeSwipeX = null;
+  let edgeSwipeY = null;
+  document.addEventListener("touchstart", (e) => {
+    if (window.innerWidth > 768 || state.immersiveOpen || isWrappedOpen()) return;
+    const t = e.touches?.[0];
+    if (!t) return;
+    const drawerOpen = dom["sidebar-shell"]?.classList.contains("mobile-open");
+    if (drawerOpen || t.clientX <= 26) {
+      edgeSwipeX = t.clientX;
+      edgeSwipeY = t.clientY;
+    } else {
+      edgeSwipeX = null;
+    }
+  }, { passive: true });
+  document.addEventListener("touchend", (e) => {
+    if (edgeSwipeX === null) return;
+    const t = e.changedTouches?.[0];
+    if (t) {
+      const dx = t.clientX - edgeSwipeX;
+      const dy = t.clientY - edgeSwipeY;
+      if (Math.abs(dx) > 58 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+        const drawerOpen = dom["sidebar-shell"]?.classList.contains("mobile-open");
+        if (!drawerOpen && edgeSwipeX <= 26 && dx > 58) {
+          setMobileSidebarOpen(true);
+        } else if (drawerOpen && dx < -58) {
+          setMobileSidebarOpen(false);
+        }
+      }
+    }
+    edgeSwipeX = null;
+    edgeSwipeY = null;
+  }, { passive: true });
+
+  // Velvet Wrapped swipe left/right between story slides on iPhone
+  let wrappedTouchX = null;
+  let wrappedTouchY = null;
+  dom["wrapped-overlay"]?.addEventListener("touchstart", (e) => {
+    wrappedTouchX = e.touches?.[0]?.clientX ?? null;
+    wrappedTouchY = e.touches?.[0]?.clientY ?? null;
+  }, { passive: true });
+  dom["wrapped-overlay"]?.addEventListener("touchend", (e) => {
+    if (wrappedTouchX === null) return;
+    const t = e.changedTouches?.[0];
+    if (t) {
+      const dx = t.clientX - wrappedTouchX;
+      const dy = t.clientY - wrappedTouchY;
+      if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        if (dx < 0) nextWrappedSlide();
+        else prevWrappedSlide();
+      }
+    }
+    wrappedTouchX = null;
+    wrappedTouchY = null;
+  }, { passive: true });
 
   // Right-click track context menu actions
   document.addEventListener("click", () => closeTrackContextMenu());
@@ -618,8 +756,8 @@ function setupEvents() {
     persistConfigDebounced();
     showToast(
       e.target.checked
-        ? "Al cerrar, SpotiRust seguirá sonando junto al reloj"
-        : "Al cerrar la ventana, SpotiRust se cerrará por completo"
+        ? "Al cerrar, VelvetBeat seguirá sonando junto al reloj"
+        : "Al cerrar la ventana, VelvetBeat se cerrará por completo"
     );
   });
 
@@ -672,6 +810,9 @@ function setupEvents() {
     state.config.autoplay_radio = !state.config.autoplay_radio;
     updatePlayerControlsUI();
     persistConfigDebounced();
+    if (state.config.autoplay_radio) {
+      spawnComicCallout(dom["btn-toggle-radio"], "★ RADIO ON!");
+    }
     showToast(
       state.config.autoplay_radio
         ? "Radio automática activada"
@@ -736,6 +877,20 @@ function setupEvents() {
 
     if (isTyping) return;
 
+    if (isWrappedOpen()) {
+      if (e.code === "Escape") {
+        e.preventDefault();
+        closeWrappedModal();
+      } else if (e.code === "ArrowRight" || e.code === "Space") {
+        e.preventDefault();
+        nextWrappedSlide();
+      } else if (e.code === "ArrowLeft") {
+        e.preventDefault();
+        prevWrappedSlide();
+      }
+      return;
+    }
+
     if (e.code === "Space") {
       e.preventDefault();
       togglePlayPause();
@@ -777,6 +932,10 @@ function setupEvents() {
 
 async function init() {
   cacheDom();
+  playBootSplash();
+
+  let recRefreshTimer = null;
+  let lastRecSeedId = null;
 
   registerAudioHooks({
     onSidebarChanged: () => renderSidebarPlaylists(),
@@ -785,6 +944,26 @@ async function init() {
       if (state.currentView === "playlist") renderPlaylistView();
       else if (state.currentView === "search") renderSearchView();
       else if (state.currentView === "home") renderHomeView();
+    },
+    onTrackPlayed: (track) => {
+      recordTrackPlayStat(track);
+      if (track?.id && track.id !== lastRecSeedId) {
+        lastRecSeedId = track.id;
+        clearTimeout(recRefreshTimer);
+        recRefreshTimer = setTimeout(() => {
+          loadRecommendations(false);
+        }, 1200);
+      }
+    },
+    onListeningSeconds: (track, secs) => {
+      recordListeningSeconds(track, secs);
+    },
+  });
+
+  registerWrappedHooks({
+    onLibraryChanged: () => {
+      renderSidebarPlaylists();
+      if (state.currentView === "home") renderHomeView();
     },
   });
 
@@ -806,6 +985,32 @@ async function init() {
 
   setupEvents();
   setupMediaSessionHandlers();
+  installIosAudioUnlock();
+
+  // Detect native iOS / mobile platform so UI adapts cleanly without desktop-only controls
+  try {
+    const pInfo = await invoke("get_platform_info");
+    if (pInfo) {
+      state.platform = {
+        os: pInfo.os || "desktop",
+        isMobile: Boolean(pInfo.is_mobile),
+        isIos: Boolean(pInfo.is_ios),
+      };
+    }
+  } catch {
+    const ua = navigator.userAgent || "";
+    const isIosUa =
+      /iPhone|iPad|iPod/i.test(ua) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const isMobileUa = isIosUa || /Android/i.test(ua);
+    state.platform = {
+      os: isIosUa ? "ios" : isMobileUa ? "android" : "desktop",
+      isMobile: isMobileUa,
+      isIos: isIosUa,
+    };
+  }
+  document.body.classList.toggle("is-mobile-platform", state.platform.isMobile);
+  document.body.classList.toggle("is-ios", state.platform.isIos);
 
   try {
     const [cfg, lib] = await Promise.all([invoke("load_config"), invoke("load_library")]);
@@ -826,6 +1031,7 @@ async function init() {
         recent_searches: Array.isArray(lib.recent_searches) ? lib.recent_searches : [],
         recommendations_cache: lib.recommendations_cache || null,
         playback_session: lib.playback_session || null,
+        listening_stats: lib.listening_stats || state.library.listening_stats,
       };
       if (Array.isArray(lib.recommendations_cache?.sections)) {
         state.recommendations = lib.recommendations_cache.sections;
@@ -837,9 +1043,16 @@ async function init() {
 
   applyThemeConfig(state.config);
   renderProfileBadge();
-  restorePlaybackSession();
+  try {
+    restorePlaybackSession();
+  } catch {}
   updatePlayerControlsUI();
   switchView("home");
+  startPersonaClockHud();
+  startAmbientPersonaCanvas();
+  initPersonaClickEffects();
+  initPersonaParallax();
+  initProtagonistPoseStage();
 
   if (!state.config.profile?.configured) {
     openProfileModal(true);
@@ -850,7 +1063,7 @@ async function init() {
   // Initialize cloud account session & auto-sync if signed in
   initCloudAccount();
 
-  // Silent background check for a newer SpotiRust version
+  // Silent background check for a newer VelvetBeat version
   setTimeout(() => checkForAppUpdates(true), 3500);
 }
 

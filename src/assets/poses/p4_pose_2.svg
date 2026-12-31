@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480">
+  <defs>
+    <pattern id="p4dots2" width="12" height="12" patternUnits="userSpaceOnUse">
+      <circle cx="6" cy="6" r="3.4" fill="#ffffff"/>
+    </pattern>
+  </defs>
+  <!-- Persona 4 Inspired Protagonist Pose 2: Dynamic Leaning Angle with Billowing Collar -->
+  <g transform="translate(18, 8) rotate(-5 180 240)" stroke="#000000" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M36 480 L88 296 L150 264 L248 274 L306 322 L334 480 Z" fill="#000000" stroke-width="6"/>
+    <path d="M138 258 L164 336 L196 368 L228 334 L250 262 L274 214 L228 244 L196 264 L160 244 L120 206 Z" fill="#000000" stroke="#ffffff" stroke-width="5"/>
+    <path d="M162 276 L194 348 L224 276 L194 292 Z" fill="#ffffff" stroke-width="4"/>
+    <path d="M174 358 L168 478 M208 358 L214 478" stroke="#ffffff" stroke-width="4"/>
+    <path d="M164 232 L164 278 L194 296 L220 278 L220 232 Z" fill="#ffffff" stroke-width="5"/>
+    <path d="M126 126 C122 180 140 226 196 248 C248 228 262 180 258 126 C254 78 226 54 192 54 C156 54 130 78 126 126 Z" fill="#ffffff" stroke-width="6"/>
+    <path d="M104 150 C102 86 138 34 194 32 C252 30 286 84 278 152 C266 132 256 128 248 148 C238 120 224 114 212 138 C200 110 182 108 168 138 C154 114 140 120 130 150 Z" fill="#000000" stroke-width="6"/>
+    <path d="M126 112 C136 62 170 40 208 40 C242 40 264 68 268 110 C248 94 222 90 194 98 C166 90 142 96 126 112 Z" fill="url(#p4dots2)" stroke="none"/>
+    <g stroke="#000000" stroke-width="6">
+      <path d="M132 152 L182 154 L180 184 C166 190 144 190 136 180 Z" fill="#ffffff"/>
+      <path d="M206 154 L256 152 L252 180 C242 190 222 190 208 184 Z" fill="#ffffff"/>
+      <path d="M182 162 L206 162" stroke-width="6"/>
+      <ellipse cx="160" cy="169" rx="9" ry="6" fill="#000000"/>
+      <circle cx="158" cy="167" r="2.5" fill="#ffffff" stroke="none"/>
+      <ellipse cx="228" cy="169" rx="9" ry="6" fill="#000000"/>
+      <circle cx="226" cy="167" r="2.5" fill="#ffffff" stroke="none"/>
+    </g>
+    <path d="M194 180 L190 200 L198 202" fill="none" stroke-width="4"/>
+    <path d="M174 218 Q196 226 218 214" fill="none" stroke-width="4.5"/>
+  </g>
+</svg>

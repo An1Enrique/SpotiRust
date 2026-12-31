@@ -32,7 +32,7 @@ pub fn session_path() -> PathBuf {
 
 fn build_client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
-        .user_agent("SpotiRust/0.4.0")
+        .user_agent("VelvetBeat/1.0.2")
         .timeout(Duration::from_secs(20))
         .build()
         .map_err(|e| format!("No se pudo preparar la conexión con la nube: {e}"))

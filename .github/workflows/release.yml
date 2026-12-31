@@ -39,15 +39,15 @@ jobs:
           $tag = if ($env:EVENT_NAME -eq "workflow_dispatch") { $env:INPUT_TAG.Trim() } else { $env:REF_NAME }
           $stage = "release-win"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          Copy-Item "src-tauri/target/release/spotirust.exe" "$stage/spotirust.exe"
+          Copy-Item "src-tauri/target/release/velvetbeat.exe" "$stage/velvetbeat.exe"
           Invoke-WebRequest -Uri "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile "$stage/yt-dlp.exe"
-          $name = if ($tag) { "SpotiRust-$tag-Windows-Portable.zip" } else { "SpotiRust-Windows-Portable.zip" }
+          $name = if ($tag) { "VelvetBeat-$tag-Windows-Portable.zip" } else { "VelvetBeat-Windows-Portable.zip" }
           Compress-Archive -Path "$stage/*" -DestinationPath $name -Force
           "WIN_ZIP=$name" | Out-File -FilePath $env:GITHUB_ENV -Append
           "RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append
       - uses: actions/upload-artifact@v4
         with:
-          name: SpotiRust-Windows-Portable
+          name: VelvetBeat-Windows-Portable
           path: ${{ env.WIN_ZIP }}
       - name: Subir a la Release (solo si hay tag)
         if: env.RELEASE_TAG != ''
@@ -89,13 +89,13 @@ jobs:
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then TAG="$(echo "$INPUT_TAG" | xargs)"; else TAG="$REF_NAME"; fi
           APK=$(find src-tauri/gen/android/app/build/outputs/apk -name "*.apk" | head -n 1)
-          OUT="SpotiRust-${TAG:-android}-Android.apk"
+          OUT="VelvetBeat-${TAG:-android}-Android.apk"
           cp "$APK" "$OUT"
           echo "ANDROID_APK=$OUT" >> $GITHUB_ENV
           echo "RELEASE_TAG=$TAG" >> $GITHUB_ENV
       - uses: actions/upload-artifact@v4
         with:
-          name: SpotiRust-Android-APK
+          name: VelvetBeat-Android-APK
           path: ${{ env.ANDROID_APK }}
       - name: Subir APK a la Release (solo si hay tag)
         if: env.RELEASE_TAG != ''
@@ -128,13 +128,13 @@ jobs:
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then TAG="$(echo "$INPUT_TAG" | xargs)"; else TAG="$REF_NAME"; fi
           DMG=$(find src-tauri/target/universal-apple-darwin/release/bundle/dmg -name "*.dmg" | head -n 1)
-          OUT="SpotiRust-${TAG:-macos}-macOS-Universal.dmg"
+          OUT="VelvetBeat-${TAG:-macos}-macOS-Universal.dmg"
           cp "$DMG" "$OUT"
           echo "MACOS_DMG=$OUT" >> $GITHUB_ENV
           echo "RELEASE_TAG=$TAG" >> $GITHUB_ENV
       - uses: actions/upload-artifact@v4
         with:
-          name: SpotiRust-macOS-Universal
+          name: VelvetBeat-macOS-Universal
           path: ${{ env.MACOS_DMG }}
       - name: Subir DMG a la Release (solo si hay tag)
         if: env.RELEASE_TAG != ''

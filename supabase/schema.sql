@@ -1,4 +1,4 @@
--- SpotiRust v0.4.0 — Tabla de sincronización en la nube (Supabase)
+-- VelvetBeat — Tabla de sincronización en la nube (Supabase)
 -- Ejecuta este script una sola vez en: Supabase Dashboard -> SQL Editor -> New query -> Run
 
 create table if not exists public.user_sync (

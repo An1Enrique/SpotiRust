@@ -2,6 +2,7 @@ use std::time::Duration;
 use tokio::fs;
 
 use crate::models::UpdateCheckResult;
+#[cfg(windows)]
 use crate::storage::exe_dir;
 
 const GITHUB_RELEASES_API: &str =
@@ -92,7 +93,11 @@ fn extract_asset_download_url(html: &str) -> Option<String> {
         let lower = rel.to_lowercase();
         let full = format!("https://github.com{rel}");
 
-        if lower.ends_with(".zip") && lower.contains("windows") {
+        if cfg!(target_os = "ios") {
+            if lower.ends_with(".ipa") {
+                return Some(full);
+            }
+        } else if lower.ends_with(".zip") && lower.contains("windows") {
             return Some(full);
         }
         if lower.ends_with(".zip") && fallback_exe.is_none() {
@@ -107,13 +112,20 @@ fn extract_asset_download_url(html: &str) -> Option<String> {
     fallback_exe
 }
 
-/// Checks GitHub Releases for a newer portable version of SpotiRust.
+/// Checks GitHub Releases for a newer portable version of VelvetBeat.
 /// Tries the GitHub API first (for release notes) and automatically falls back
 /// to the rate-limit-free web redirect if the API returns 403 / rate-limited.
 pub async fn check_for_updates() -> Result<UpdateCheckResult, String> {
+    let ua_platform = if cfg!(target_os = "ios") {
+        "iOS"
+    } else if cfg!(target_os = "macos") {
+        "macOS"
+    } else {
+        "Windows; Portable"
+    };
     let client = reqwest::Client::builder()
         .user_agent(format!(
-            "SpotiRust/{} (Windows; Portable)",
+            "VelvetBeat/{} ({ua_platform})",
             current_app_version()
         ))
         .timeout(Duration::from_secs(15))
@@ -228,14 +240,14 @@ pub async fn install_portable_update(download_url: &str) -> Result<String, Strin
         }
 
         let app_dir = exe_dir();
-        let stage_dir = app_dir.join(".spotirust_update");
+        let stage_dir = app_dir.join(".velvetbeat_update");
         let _ = fs::remove_dir_all(&stage_dir).await;
         fs::create_dir_all(&stage_dir)
             .await
             .map_err(|e| format!("No se pudo crear la carpeta temporal de actualización: {e}"))?;
 
         let client = reqwest::Client::builder()
-            .user_agent(format!("SpotiRust/{}", current_app_version()))
+            .user_agent(format!("VelvetBeat/{}", current_app_version()))
             .timeout(Duration::from_secs(180))
             .build()
             .map_err(|e| format!("No se pudo iniciar la descarga: {e}"))?;
@@ -287,7 +299,7 @@ pub async fn install_portable_update(download_url: &str) -> Result<String, Strin
                 return Err("No se pudo descomprimir el paquete de actualización.".to_string());
             }
         } else {
-            let exe_path = extract_dir.join("spotirust.exe");
+            let exe_path = extract_dir.join("velvetbeat.exe");
             fs::write(&exe_path, &bytes)
                 .await
                 .map_err(|e| format!("No se pudo guardar el nuevo ejecutable: {e}"))?;
@@ -298,7 +310,7 @@ pub async fn install_portable_update(download_url: &str) -> Result<String, Strin
         let current_exe_name = current_exe
             .file_name()
             .and_then(|n| n.to_str())
-            .unwrap_or("spotirust.exe");
+            .unwrap_or("velvetbeat.exe");
         let pid = std::process::id();
 
         let script_path = stage_dir.join("apply_update.ps1");
@@ -311,7 +323,8 @@ pub async fn install_portable_update(download_url: &str) -> Result<String, Strin
              }}\r\n\
              $srcRoot = '{}'\r\n\
              $dstRoot = '{}'\r\n\
-             $newExe = Get-ChildItem -Path $srcRoot -Recurse -Filter 'spotirust.exe' | Select-Object -First 1\r\n\
+             $newExe = Get-ChildItem -Path $srcRoot -Recurse -Filter 'velvetbeat.exe' | Select-Object -First 1\r\n\
+             if (-not $newExe) {{ $newExe = Get-ChildItem -Path $srcRoot -Recurse -Filter 'spotirust.exe' | Select-Object -First 1 }}\r\n\
              if ($newExe) {{\r\n\
                Copy-Item -LiteralPath $newExe.FullName -Destination (Join-Path $dstRoot '{}') -Force\r\n\
              }}\r\n\
@@ -347,7 +360,7 @@ pub async fn install_portable_update(download_url: &str) -> Result<String, Strin
             .spawn()
             .map_err(|e| format!("No se pudo iniciar la actualización automática: {e}"))?;
 
-        Ok("Actualización descargada. SpotiRust se reiniciará ahora con la nueva versión.".to_string())
+        Ok("Actualización descargada. VelvetBeat se reiniciará ahora con la nueva versión.".to_string())
     }
 }
 

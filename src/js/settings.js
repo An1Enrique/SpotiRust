@@ -18,6 +18,12 @@ import {
 } from "./state.js";
 import { applyEqGains, applyVolumeNormalization } from "./audio.js";
 import { getGreeting, loadRecommendations, renderHomeView, renderSidebarPlaylists } from "./playlists.js";
+import {
+  getThemeTagline,
+  refreshPersonaClockHud,
+  setProtagonistTheme,
+  triggerSlashTransition,
+} from "./persona-fx.js";
 
 /* ---------------- THEME & CONFIG ---------------- */
 
@@ -27,7 +33,16 @@ export function applyThemeConfig(cfg) {
 
   const isCustom = cfg.theme_preset === "custom";
   const surface = isCustom ? THEME_PRESETS[0] : preset;
-  const accent = isCustom ? cfg.accent_color || "#1DB954" : preset.accent;
+  const accent = isCustom ? cfg.accent_color || "#E60012" : preset.accent;
+  const activePersonaTheme = isCustom ? "persona5" : preset.id;
+
+  document.body.dataset.personaTheme = activePersonaTheme;
+  const taglineEl = document.getElementById("persona-brand-tagline");
+  if (taglineEl) {
+    taglineEl.textContent = getThemeTagline(activePersonaTheme);
+  }
+  refreshPersonaClockHud();
+  setProtagonistTheme(activePersonaTheme);
 
   const { r, g, b } = hexToRgb(accent);
   root.style.setProperty("--accent", accent);
@@ -42,6 +57,11 @@ export function applyThemeConfig(cfg) {
   root.style.setProperty("--bg-panel", surface.bgPanel);
   root.style.setProperty("--bg-card", surface.bgCard);
   root.style.setProperty("--bg-elevated", surface.bgElevated);
+
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute("content", surface.bgBase);
+  }
 
   const bgUrl = resolveBackgroundUrl(cfg.bg_image);
   const bgLayer = dom["custom-bg-layer"];
@@ -58,7 +78,7 @@ export function applyThemeConfig(cfg) {
   root.style.setProperty("--bg-opacity", String(opacity));
   root.style.setProperty("--bg-blur", `${blurPx}px`);
 
-  dom["accent-color-picker"].value = /^#[0-9a-f]{6}$/i.test(accent) ? accent : "#1DB954";
+  dom["accent-color-picker"].value = /^#[0-9a-f]{6}$/i.test(accent) ? accent : "#E60012";
   dom["accent-hex-label"].textContent = accent.toUpperCase();
   dom["bg-image-input"].value = cfg.bg_image || "";
   dom["bg-opacity-slider"].value = Math.round(opacity * 100);
@@ -94,23 +114,27 @@ export function renderThemePresets() {
   const container = dom["theme-presets-grid"];
   if (!container) return;
   container.innerHTML = THEME_PRESETS.map((p) => {
-    const active = state.config.theme_preset === p.id;
+    const active =
+      state.config.theme_preset === p.id ||
+      (!THEME_PRESETS.some((x) => x.id === state.config.theme_preset) &&
+        state.config.theme_preset !== "custom" &&
+        p.id === THEME_PRESETS[0].id);
     return `
       <button
         data-preset-id="${p.id}"
         class="preset-card flex flex-col items-start gap-2.5 p-3 rounded-xl border transition cursor-pointer text-left ${
           active
-            ? "border-[var(--accent)] bg-white/10 ring-1 ring-[var(--accent)]"
+            ? "is-active-preset border-[var(--accent)] bg-white/10 ring-1 ring-[var(--accent)]"
             : "border-white/10 bg-black/30 hover:bg-white/5"
         }"
       >
         <div class="flex items-center justify-between w-full">
-          <span class="w-7 h-7 rounded-full border border-white/25 shadow-inner" style="background:${p.swatch}"></span>
-          ${active ? '<span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded accent-bg">Activo</span>' : ""}
+          <span class="w-8 h-8 rounded flex items-center justify-center border-2 border-white/40 shadow-inner text-xs font-black" style="background:${p.swatch};color:${getContrastColor(p.swatch)};transform:rotate(-6deg)">★</span>
+          ${active ? '<span class="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded accent-bg">Activo</span>' : ""}
         </div>
         <div>
-          <div class="text-xs font-bold text-white leading-tight">${escapeHtml(p.name)}</div>
-          <div class="text-[10px] font-mono text-zinc-400 mt-0.5">${p.swatch}</div>
+          <div class="text-xs font-extrabold uppercase tracking-wide text-white leading-tight">${escapeHtml(p.name)}</div>
+          <div class="text-[10px] text-zinc-400 mt-0.5">${escapeHtml(p.subtitle || p.swatch)}</div>
         </div>
       </button>
     `;
@@ -122,8 +146,10 @@ export function renderThemePresets() {
       if (!preset) return;
       state.config.theme_preset = preset.id;
       state.config.accent_color = preset.accent;
+      triggerSlashTransition();
       applyThemeConfig(state.config);
       persistConfigDebounced();
+      showToast(`Estilo activado: ${preset.name}`);
     });
   });
 }
@@ -216,7 +242,7 @@ export async function loadPortablePaths() {
       dom["app-version-label"].textContent = `Versión actual: v${info.version}`;
     }
     dom["portable-paths-info"].innerHTML = `
-      <div><span class="text-zinc-500">Carpeta de SpotiRust:</span> ${escapeHtml(info.exe_dir)}</div>
+      <div><span class="text-zinc-500">Carpeta de VelvetBeat:</span> ${escapeHtml(info.exe_dir)}</div>
       <div><span class="text-zinc-500">Motor de música:</span> ${escapeHtml(info.ytdlp_path)}</div>
       <div><span class="text-zinc-500">Tus ajustes:</span> ${escapeHtml(info.config_path)}</div>
       <div><span class="text-zinc-500">Tus listas y gustos:</span> ${escapeHtml(info.library_path)}</div>
@@ -257,11 +283,18 @@ function renderUpdateStatusUI() {
       }
     }
     if (installBtn) {
-      installBtn.classList.remove("hidden");
-      installBtn.disabled = state.isInstallingUpdate || !info.download_url;
-      installBtn.textContent = state.isInstallingUpdate
-        ? "Descargando e instalando..."
-        : `Actualizar a v${info.latest_version}`;
+      if (state.platform?.isMobile) {
+        installBtn.classList.add("hidden");
+        if (statusEl) {
+          statusEl.textContent = `¡Nueva versión v${info.latest_version} disponible! Descarga el nuevo archivo .ipa desde GitHub Releases e instálalo con Sideloadly o AltStore.`;
+        }
+      } else {
+        installBtn.classList.remove("hidden");
+        installBtn.disabled = state.isInstallingUpdate || !info.download_url;
+        installBtn.textContent = state.isInstallingUpdate
+          ? "Descargando e instalando..."
+          : `Actualizar a v${info.latest_version}`;
+      }
     }
     topbarBtn?.classList.remove("hidden");
     navDot?.classList.remove("hidden");
@@ -292,7 +325,7 @@ export async function checkForAppUpdates(silent = false) {
       if (info.has_update) {
         showToast(`¡Nueva versión v${info.latest_version} disponible!`);
       } else {
-        showToast("SpotiRust ya está en su última versión");
+        showToast("VelvetBeat ya está en su última versión");
       }
     }
   } catch (err) {
@@ -314,7 +347,7 @@ export async function installAppUpdateNow() {
 
   state.isInstallingUpdate = true;
   renderUpdateStatusUI();
-  showToast("Descargando la nueva versión... SpotiRust se reiniciará al terminar.");
+  showToast("Descargando la nueva versión... VelvetBeat se reiniciará al terminar.");
 
   try {
     const msg = await invoke("install_app_update", { downloadUrl: url });
@@ -550,7 +583,7 @@ export function openProfileModal(isOnboarding = false) {
   };
 
   dom["modal-profile-title"].textContent = isOnboarding
-    ? "Configura tu SpotiRust"
+    ? "Configura tu VelvetBeat"
     : "Mi Perfil y Gustos";
   dom["modal-profile-subtitle"].textContent = isOnboarding
     ? "Cuéntanos tu nombre y gustos musicales para personalizar tu pantalla de Inicio."

@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 pub const LIKED_PLAYLIST_ID: &str = "liked_songs";
 pub const LIKED_PLAYLIST_NAME: &str = "Tus Me Gusta";
@@ -25,6 +26,16 @@ pub struct Playlist {
     pub tracks: Vec<Track>,
     #[serde(default)]
     pub is_system: bool,
+}
+
+/// A discoverable remote playlist returned in Search results.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SearchPlaylist {
+    pub id: String,
+    pub title: String,
+    pub author: String,
+    pub subtitle: String,
+    pub thumbnail: String,
 }
 
 /// Result returned when importing a playlist from Spotify, YouTube, or a local file (CSV/M3U).
@@ -54,7 +65,7 @@ pub struct RecommendationsCache {
     pub sections: Vec<RecommendationSection>,
 }
 
-/// Saved playback session so SpotiRust resumes right where you left off.
+/// Saved playback session so VelvetBeat resumes right where you left off.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct PlaybackSession {
@@ -63,6 +74,26 @@ pub struct PlaybackSession {
     pub position_secs: f64,
     pub shuffle: bool,
     pub repeat_mode: String,
+}
+
+/// Accumulated listening statistics for a single track (used by Velvet Wrapped).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TrackPlayStat {
+    pub count: u64,
+    #[serde(default)]
+    pub seconds: u64,
+    pub track: Track,
+}
+
+/// Persistent listening stats stored in `library.json` to power Velvet Wrapped & smart recommendations.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct ListeningStats {
+    pub total_plays: u64,
+    pub total_seconds: u64,
+    pub tracks: HashMap<String, TrackPlayStat>,
+    pub artists: HashMap<String, u64>,
+    pub hour_buckets: Vec<u64>,
 }
 
 /// Root structure persisted to `library.json` next to the executable.
@@ -78,6 +109,8 @@ pub struct LibraryData {
     pub recommendations_cache: Option<RecommendationsCache>,
     #[serde(default)]
     pub playback_session: Option<PlaybackSession>,
+    #[serde(default)]
+    pub listening_stats: ListeningStats,
 }
 
 /// Local user profile and musical tastes stored in `config.json`.
@@ -116,8 +149,8 @@ pub struct AppConfig {
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
-            theme_preset: "spotify".to_string(),
-            accent_color: "#1DB954".to_string(),
+            theme_preset: "persona5".to_string(),
+            accent_color: "#E60012".to_string(),
             bg_image: String::new(),
             bg_opacity: 0.35,
             bg_blur: 14,

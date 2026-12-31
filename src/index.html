@@ -3,17 +3,51 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#000000" />
+  <meta name="theme-color" content="#060608" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="SpotiRust" />
-  <title>SpotiRust</title>
+  <meta name="apple-mobile-web-app-title" content="VelvetBeat" />
+  <title>VelvetBeat</title>
   <link rel="stylesheet" href="./styles.css" />
   <link rel="stylesheet" href="./enhancements.css" />
+  <link rel="stylesheet" href="./persona.css" />
 </head>
-<body class="h-screen w-screen flex flex-col overflow-hidden text-white relative">
+<body class="h-screen h-[100dvh] w-screen flex flex-col overflow-hidden text-white relative" data-persona-theme="persona5">
   <!-- Custom Background Layer -->
   <div id="custom-bg-layer" aria-hidden="true"></div>
+
+  <!-- Animated Persona Ambient Canvas -->
+  <canvas id="persona-bg-canvas" aria-hidden="true"></canvas>
+
+  <!-- Persona Boot Intro Splash -->
+  <div id="persona-boot-splash" aria-hidden="true">
+    <div class="boot-half boot-half-top"></div>
+    <div class="boot-half boot-half-bottom"></div>
+    <div class="boot-slash-stripe"></div>
+    <div class="boot-logo-wrap">
+      <div class="boot-logo-title">★ VELVETBEAT ★</div>
+      <div class="boot-logo-sub">TAKE YOUR BEAT</div>
+    </div>
+  </div>
+
+  <!-- Persona Diagonal Multi-Shard View Slash Curtain -->
+  <div id="persona-slash-curtain" aria-hidden="true">
+    <div class="slash-band slash-band-back"></div>
+    <div class="slash-band slash-band-primary"></div>
+    <div class="slash-band slash-band-edge"></div>
+  </div>
+
+  <!-- Persona "NOW PLAYING" Cut-in Banner -->
+  <div id="persona-cutin-banner" aria-hidden="true">
+    <div class="cutin-inner">
+      <img id="cutin-cover" class="cutin-cover hidden" src="" alt="" />
+      <div class="min-w-0">
+        <div class="cutin-kicker">★ NOW PLAYING</div>
+        <div id="cutin-title" class="cutin-title">VelvetBeat</div>
+        <div id="cutin-artist" class="cutin-artist">Take Your Beat</div>
+      </div>
+    </div>
+  </div>
 
   <!-- Hidden Audio Stream Element -->
   <audio id="audio-player" preload="auto" playsinline webkit-playsinline></audio>
@@ -23,41 +57,78 @@
     <!-- Mobile Sidebar Backdrop -->
     <div id="mobile-sidebar-backdrop" class="hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-xs"></div>
 
-    <!-- LEFT SIDEBAR -->
-    <aside id="sidebar-shell" class="w-64 shrink-0 flex flex-col gap-2 min-h-0">
-      <!-- Navigation Card -->
-      <div class="theme-panel rounded-xl p-3 flex flex-col gap-1">
-        <div class="flex items-center gap-2.5 px-2 pb-2 mb-1 border-b border-white/10">
-          <div class="w-8 h-8 rounded-full accent-bg flex items-center justify-center shadow-md shrink-0">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm4.58 14.42a.62.62 0 0 1-.86.21c-2.36-1.44-5.33-1.77-8.83-.97a.62.62 0 1 1-.28-1.21c3.83-.87 7.12-.5 9.76 1.11a.62.62 0 0 1 .21.86Zm1.22-2.72a.78.78 0 0 1-1.07.26c-2.7-1.66-6.82-2.14-10.02-1.17a.78.78 0 1 1-.45-1.49c3.65-1.11 8.19-.57 11.28 1.33a.78.78 0 0 1 .26 1.07Zm.11-2.83c-3.24-1.92-8.58-2.1-11.67-1.16a.93.93 0 1 1-.54-1.78c3.55-1.08 9.45-.87 13.17 1.34a.93.93 0 0 1-.96 1.6Z"/>
-            </svg>
+    <!-- LEFT SIDEBAR (LARGE PERSONA SELECTION MENU + PIXEL SQUAD + LIBRARY) -->
+    <aside id="sidebar-shell" class="w-[356px] xl:w-[396px] shrink-0 flex flex-col gap-2.5 min-h-0">
+      <!-- Persona 5 Authentic Graphic Menu Card (Concentric Stars + 2-Tone B&W Protagonist + Ransom-Note Commands) -->
+      <div class="persona-menu-panel p5-hero-menu theme-panel p-0 flex flex-col">
+        <!-- Top Compact Persona Date / Day Strip -->
+        <div id="persona-calendar-hud" class="persona-calendar-hud" aria-label="Fecha y hora">
+          <div class="persona-cal-top">
+            <span id="persona-hud-date" class="persona-cal-date">31/12</span>
+            <span id="persona-hud-day" class="persona-cal-day">JUE</span>
+            <span id="persona-hud-clock" class="persona-cal-clock">01:50</span>
           </div>
-          <div class="min-w-0">
-            <div class="font-bold text-base tracking-tight leading-tight">SpotiRust</div>
-            <div class="text-[11px] text-zinc-400 leading-tight">Tu música sin límites</div>
+          <div class="persona-cal-bottom">
+            <span class="persona-brand-mini">★ VELVETBEAT</span>
+            <span id="persona-hud-phase" class="persona-cal-phase">DARK HOUR</span>
           </div>
         </div>
 
-        <button id="nav-home" data-nav="home" class="nav-btn flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold text-zinc-300 hover:text-white hover:bg-white/10 transition cursor-pointer">
-          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M12.5 3.247a1 1 0 0 0-1 0L4 7.577V20h4.5v-6a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v6H20V7.577l-7.5-4.33Z"/>
-          </svg>
-          <span>Inicio</span>
-        </button>
+        <!-- Interactive Persona 5 Pose + Ransom-Note Menu Stage -->
+        <div class="p5-menu-stage">
+          <div class="p5-menu-stars-bg" aria-hidden="true"></div>
+          <div class="p5-menu-crimson-bg" aria-hidden="true"></div>
 
-        <button id="nav-search" data-nav="search" class="nav-btn flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold text-zinc-300 hover:text-white hover:bg-white/10 transition cursor-pointer">
-          <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <circle cx="11" cy="11" r="7"/>
-            <path d="m20 20-3.5-3.5" stroke-linecap="round"/>
-          </svg>
-          <span>Buscar</span>
-        </button>
+          <!-- 2-Tone B&W Halftone Protagonist Silhouette (changes pose per hovered menu item) -->
+          <div id="persona-protag-stage" class="p5-protag-frame" data-active-pose="home" aria-hidden="true">
+            <img src="./assets/poses/p5_pose_1.png" alt="" data-pose-img="home" class="protag-pose-img is-active" decoding="async" />
+            <img src="./assets/poses/p5_pose_2.png" alt="" data-pose-img="search" class="protag-pose-img" decoding="async" />
+            <img src="./assets/poses/p5_pose_3.png" alt="" data-pose-img="wrapped" class="protag-pose-img" decoding="async" />
+            <img src="./assets/poses/p5_pose_2.png" alt="" data-pose-img="system" class="protag-pose-img" decoding="async" />
+          </div>
+
+          <nav class="p5-ransom-nav" aria-label="Menú principal">
+            <button id="nav-home" data-nav="home" data-pose="home" class="nav-btn p5-ransom-btn p5-pos-1 cursor-pointer">
+              <span class="p5-cursor-blade" aria-hidden="true"></span>
+              <span class="p5-word"><span class="p5-first">I</span><i>n</i><b>i</b><em>c</em><i>i</i><b>o</b></span>
+            </button>
+
+            <button id="nav-search" data-nav="search" data-pose="search" class="nav-btn p5-ransom-btn p5-pos-2 cursor-pointer">
+              <span class="p5-cursor-blade" aria-hidden="true"></span>
+              <span class="p5-word"><span class="p5-first">B</span><b>u</b><i>s</i><em>c</em><b>a</b><i>r</i></span>
+            </button>
+
+            <button id="nav-wrapped" data-pose="wrapped" class="nav-btn p5-ransom-btn p5-pos-3 cursor-pointer">
+              <span class="p5-cursor-blade" aria-hidden="true"></span>
+              <span class="p5-word"><span class="p5-first">W</span><i>r</i><b>a</b><em>p</em><i>p</i><b>e</b><em>d</em></span>
+            </button>
+
+            <button id="nav-customize" data-nav="customize" data-pose="system" class="nav-btn p5-ransom-btn p5-pos-4 relative cursor-pointer">
+              <span class="p5-cursor-blade" aria-hidden="true"></span>
+              <span class="p5-word"><span class="p5-first">S</span><b>i</b><i>s</i><em>t</em><b>e</b><i>m</i><b>a</b></span>
+              <span id="nav-update-dot" class="hidden ml-1.5 w-2.5 h-2.5 rounded-full accent-bg update-pill-pulse" title="Hay una actualización disponible"></span>
+            </button>
+          </nav>
+
+          <div id="persona-protag-callout" class="p5-action-stamp">ACCIÓN</div>
+        </div>
+        <div id="persona-brand-tagline" class="hidden">★ TAKE YOUR BEAT ★</div>
       </div>
 
-      <!-- Tu Biblioteca Card -->
+      <!-- Tu Biblioteca Card + Built-in 2D Pixel Art Pokémon Companion Widget -->
       <div class="theme-panel rounded-xl flex-1 flex flex-col min-h-0 overflow-hidden">
-        <div class="px-4 pt-3.5 pb-2.5 space-y-2.5">
+        <!-- Embedded 2D Pixel Art Pokémon Team Widget -->
+        <div id="persona-pixel-squad-widget" class="p5-pixel-squad-bar" title="Dragonite • Mega Dragonite • Mega Mawile • Mega Gardevoir • Jellicent • Snorlax">
+          <div class="p5-pixel-gif-frame">
+            <img src="./assets/pokemon_team_pixelart.gif" alt="Equipo Pokémon Pixel Art" class="p5-pixel-gif-img" />
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="p5-pixel-kicker">★ PIXEL SQUAD</div>
+            <div class="p5-pixel-sub truncate">Dragonite • M-Mawile • M-Gardevoir • Jellicent • Snorlax</div>
+          </div>
+        </div>
+
+        <div class="px-4 pt-3 pb-2 space-y-2">
           <div class="flex items-center gap-2 text-zinc-300 font-semibold text-sm">
             <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
               <path d="M3 22a1 1 0 0 1-1-1V3a1 1 0 0 1 2 0v18a1 1 0 0 1-1 1ZM15.5 2.134A1 1 0 0 0 14 3v18a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V6.464a1 1 0 0 0-.5-.866l-6-3.464ZM9 2a1 1 0 0 0-1 1v18a1 1 0 1 0 2 0V3a1 1 0 0 0-1-1Z"/>
@@ -68,7 +139,7 @@
             <button id="btn-new-playlist" title="Crear nueva lista" class="flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition cursor-pointer">
               <span>+ Crear</span>
             </button>
-            <button id="btn-import-playlist" title="Importar lista desde Spotify, YouTube o archivo" class="flex-1 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#1DB954]/15 hover:bg-[#1DB954]/25 border border-[#1DB954]/30 text-xs font-semibold text-[#1DB954] transition cursor-pointer">
+            <button id="btn-import-playlist" title="Importar lista desde Spotify, YouTube o archivo" class="flex-1 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-semibold text-white transition cursor-pointer">
               <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                 <path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
@@ -81,26 +152,26 @@
         <div id="sidebar-playlists" class="flex-1 overflow-y-auto px-2 pb-2 space-y-1">
           <!-- Dynamically populated -->
         </div>
-
-        <!-- Quick Access to Settings, Theme, Updates & Repair -->
-        <div class="p-2 border-t border-white/10">
-          <button id="nav-customize" data-nav="customize" class="nav-btn relative w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold text-zinc-300 hover:text-white hover:bg-white/10 transition cursor-pointer">
-            <svg class="w-5 h-5 shrink-0 accent-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="3"/>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
-            </svg>
-            <span class="truncate">Ajustes y Tema</span>
-            <span id="nav-update-dot" class="hidden ml-auto w-2.5 h-2.5 rounded-full accent-bg update-pill-pulse" title="Hay una actualización disponible"></span>
-          </button>
-        </div>
       </div>
     </aside>
 
     <!-- CENTER DYNAMIC PANEL -->
-    <main id="center-panel" class="theme-panel rounded-xl flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative">
+    <main id="center-panel" class="persona-stage-panel theme-panel rounded-xl flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative">
+      <!-- Clean Persona 5 Diagonal Graphic Backdrop (Concentric B&W Stars + Watermark — zero clutter over music) -->
+      <div id="persona-stage-deco" class="persona-stage-deco" aria-hidden="true">
+        <div class="p5-stage-stars-corner"></div>
+        <div class="persona-stage-slash"></div>
+        <div id="persona-stage-watermark" class="persona-stage-watermark">ACCIÓN</div>
+      </div>
+
       <!-- Top Bar -->
       <header class="center-header h-14 shrink-0 px-5 flex items-center justify-between gap-4 border-b border-white/5 bg-black/20">
-        <div class="flex items-center gap-3 flex-1 min-w-0">
+        <div class="flex items-center gap-2.5 flex-1 min-w-0">
+          <button id="mobile-menu-btn" type="button" title="Menú Persona y Biblioteca" aria-label="Abrir menú Persona" class="mobile-menu-btn hidden shrink-0">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6">
+              <path d="M4 7h16M4 12h12M4 17h16" stroke-linecap="round"/>
+            </svg>
+          </button>
           <span id="view-title-badge" class="text-sm font-semibold text-zinc-300 truncate">Inicio</span>
           <div id="topbar-search-wrap" class="hidden flex-1 max-w-lg relative">
             <svg class="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -110,7 +181,7 @@
             <input
               id="search-input"
               type="text"
-              placeholder="¿Qué quieres escuchar? (canción, artista o enlace de YouTube...)"
+              placeholder="¿Qué quieres escuchar? (canción, artista o álbum...)"
               class="w-full bg-white/10 hover:bg-white/15 focus:bg-white/15 text-sm text-white placeholder-zinc-400 rounded-full pl-10 pr-9 py-2 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-[var(--accent)] transition"
             />
             <button id="search-clear-btn" title="Limpiar búsqueda" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer">
@@ -143,7 +214,7 @@
           <button id="topbar-profile-btn" title="Mi Perfil y Gustos" class="flex items-center gap-2 pl-1 pr-3 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 transition cursor-pointer">
             <div class="w-7 h-7 rounded-full overflow-hidden accent-bg flex items-center justify-center text-xs font-bold shrink-0">
               <img id="topbar-profile-avatar" src="" alt="" class="hidden w-full h-full object-cover" />
-              <span id="topbar-profile-initial">S</span>
+              <span id="topbar-profile-initial">V</span>
             </div>
             <span id="topbar-profile-name" class="text-xs font-semibold text-white max-w-[110px] truncate">Mi Perfil</span>
           </button>
@@ -192,17 +263,27 @@
         </section>
 
         <!-- SEARCH VIEW -->
-        <section id="view-search" class="hidden p-6 space-y-5">
+        <section id="view-search" class="hidden p-6 space-y-6">
           <div id="search-recent-wrap" class="hidden space-y-2">
             <div class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Búsquedas recientes</div>
             <div id="search-recent-chips" class="flex flex-wrap gap-2"></div>
           </div>
 
-          <div class="flex items-center justify-between">
-            <h2 id="search-status-title" class="text-xl font-bold tracking-tight">Buscar música</h2>
-            <span id="search-count-badge" class="text-xs text-zinc-400"></span>
+          <div id="search-playlists-wrap" class="hidden space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-xl font-bold tracking-tight">★ Playlists encontradas</h2>
+              <span id="search-playlists-badge" class="text-xs text-zinc-400"></span>
+            </div>
+            <div id="search-playlists-carousel" class="aeri-carousel"></div>
           </div>
-          <div id="search-results-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-4"></div>
+
+          <div class="space-y-4">
+            <div class="flex items-center justify-between">
+              <h2 id="search-status-title" class="text-xl font-bold tracking-tight">Buscar música</h2>
+              <span id="search-count-badge" class="text-xs text-zinc-400"></span>
+            </div>
+            <div id="search-results-grid" class="grid grid-cols-2 lg:grid-cols-3 gap-5"></div>
+          </div>
         </section>
 
         <!-- PLAYLIST VIEW -->
@@ -234,6 +315,9 @@
               placeholder="Buscar canción en esta lista..."
               class="bg-white/10 hover:bg-white/15 focus:bg-white/15 text-xs text-white placeholder-zinc-400 rounded-full px-3.5 py-2 outline-none ring-1 ring-white/10 focus:ring-2 focus:ring-[var(--accent)] w-56 transition"
             />
+            <button id="playlist-save-remote-btn" class="hidden px-4 py-2 rounded-full accent-bg text-sm font-bold transition cursor-pointer">
+              + Guardar en Biblioteca
+            </button>
             <button id="playlist-rename-btn" class="px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 text-sm font-semibold transition cursor-pointer">
               Renombrar
             </button>
@@ -269,7 +353,8 @@
         <section id="view-customize" class="hidden p-6 max-w-4xl space-y-6 pb-12">
           <div>
             <h1 class="text-2xl font-bold tracking-tight">Ajustes y Personalización</h1>
-            <p class="text-sm text-zinc-400 mt-1">Todo se guarda automáticamente en la carpeta de la aplicación para que puedas llevarla contigo a cualquier PC.</p>
+            <p data-desktop-only="true" class="text-sm text-zinc-400 mt-1">Todo se guarda automáticamente en la carpeta de la aplicación para que puedas llevarla contigo a cualquier PC.</p>
+            <p data-mobile-only="true" class="hidden text-sm text-zinc-400 mt-1">Tus playlists y estilo Persona se guardan en tu iPhone. Inicia sesión arriba para sincronizarlos con tu PC.</p>
           </div>
 
           <!-- Cuenta y Sincronización en la Nube -->
@@ -312,7 +397,7 @@
           <div class="theme-card rounded-xl p-5 space-y-3 border border-white/10">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 class="text-base font-bold">Actualizaciones de SpotiRust</h2>
+                <h2 class="text-base font-bold">Actualizaciones de VelvetBeat</h2>
                 <p id="app-version-label" class="text-xs text-zinc-400 mt-0.5">Versión actual: v1.0.2</p>
               </div>
               <div class="flex items-center gap-2">
@@ -348,7 +433,7 @@
               </button>
             </div>
 
-            <label class="inline-flex items-center gap-2 cursor-pointer text-xs text-zinc-300">
+            <label data-desktop-only="true" class="inline-flex items-center gap-2 cursor-pointer text-xs text-zinc-300">
               <input id="repair-nightly-toggle" type="checkbox" class="w-4 h-4 accent-[var(--accent)] cursor-pointer" />
               <span>Usar versión experimental del motor de música (útil si YouTube acaba de fallar hoy mismo)</span>
             </label>
@@ -357,7 +442,7 @@
           </div>
 
           <!-- Ecualizador de Sonido -->
-          <div class="theme-card rounded-xl p-5 space-y-4 border border-white/10">
+          <div data-ios-hide="true" class="theme-card rounded-xl p-5 space-y-4 border border-white/10">
             <div class="flex items-center justify-between gap-3">
               <div>
                 <h2 class="text-base font-bold">Ecualizador de sonido</h2>
@@ -396,7 +481,7 @@
           </div>
 
           <!-- Copia de seguridad en un archivo -->
-          <div class="theme-card rounded-xl p-5 flex flex-wrap items-center justify-between gap-4 border border-white/10">
+          <div data-desktop-only="true" class="theme-card rounded-xl p-5 flex flex-wrap items-center justify-between gap-4 border border-white/10">
             <div>
               <h2 class="text-base font-bold">Copia de seguridad en un archivo</h2>
               <p class="text-xs text-zinc-400 mt-0.5">Guarda o restaura todas tus playlists, Me Gusta, gustos y tema en un solo archivo, incluso sin crear cuenta.</p>
@@ -412,10 +497,10 @@
           </div>
 
           <!-- Segundo plano (Bandeja del sistema) -->
-          <div class="theme-card rounded-xl p-5 flex flex-wrap items-center justify-between gap-4 border border-white/10">
+          <div data-desktop-only="true" class="theme-card rounded-xl p-5 flex flex-wrap items-center justify-between gap-4 border border-white/10">
             <div>
               <h2 class="text-base font-bold">Mantener sonando en segundo plano</h2>
-              <p class="text-xs text-zinc-400 mt-0.5">Al pulsar la X de la ventana, SpotiRust se ocultará junto al reloj de Windows para que la música no se corte.</p>
+              <p class="text-xs text-zinc-400 mt-0.5">Al pulsar la X de la ventana, VelvetBeat se ocultará junto al reloj de Windows para que la música no se corte.</p>
             </div>
             <label class="inline-flex items-center gap-2 cursor-pointer shrink-0">
               <input id="tray-minimize-toggle" type="checkbox" checked class="w-4 h-4 accent-[var(--accent)] cursor-pointer" />
@@ -425,7 +510,7 @@
 
           <!-- Presets + Free Color Picker -->
           <div class="theme-card rounded-xl p-5 space-y-4 border border-white/10">
-            <h2 class="text-base font-bold">Colores y Temas</h2>
+            <h2 class="text-base font-bold">Estilos Persona y Colores</h2>
             <div id="theme-presets-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"></div>
 
             <div class="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-4">
@@ -434,8 +519,8 @@
                 <div class="text-xs text-zinc-400">Cambia el color principal de los botones y la barra de progreso</div>
               </div>
               <div class="flex items-center gap-3">
-                <span id="accent-hex-label" class="font-mono text-xs px-2.5 py-1 rounded bg-black/40 border border-white/10">#1DB954</span>
-                <input id="accent-color-picker" type="color" value="#1DB954" class="w-11 h-9 rounded cursor-pointer bg-transparent border-0" />
+                <span id="accent-hex-label" class="font-mono text-xs px-2.5 py-1 rounded bg-black/40 border border-white/10">#E60012</span>
+                <input id="accent-color-picker" type="color" value="#E60012" class="w-11 h-9 rounded cursor-pointer bg-transparent border-0" />
               </div>
             </div>
           </div>
@@ -459,7 +544,7 @@
                 placeholder="https://... o elige un archivo de tu PC"
                 class="flex-1 bg-black/40 border border-white/15 rounded-lg px-3.5 py-2 text-sm text-white placeholder-zinc-500 outline-none focus:border-[var(--accent)]"
               />
-              <button id="bg-pick-file-btn" class="px-4 py-2 rounded-lg accent-bg text-sm font-semibold shrink-0 transition cursor-pointer">
+              <button id="bg-pick-file-btn" data-desktop-only="true" class="px-4 py-2 rounded-lg accent-bg text-sm font-semibold shrink-0 transition cursor-pointer">
                 Elegir imagen...
               </button>
             </div>
@@ -484,7 +569,7 @@
           </div>
 
           <!-- Discord Rich Presence -->
-          <div class="theme-card rounded-xl p-5 space-y-3 border border-white/10">
+          <div data-desktop-only="true" class="theme-card rounded-xl p-5 space-y-3 border border-white/10">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="flex items-center gap-3">
                 <span class="w-9 h-9 rounded-lg bg-[#5865F2]/20 border border-[#5865F2]/40 text-[#7289DA] flex items-center justify-center shrink-0">
@@ -513,7 +598,7 @@
           </div>
 
           <!-- Portability Paths -->
-          <div class="theme-card rounded-xl p-5 space-y-2 border border-white/10">
+          <div data-desktop-only="true" class="theme-card rounded-xl p-5 space-y-2 border border-white/10">
             <h2 class="text-sm font-bold text-zinc-200">Dónde se guardan tus datos</h2>
             <div id="portable-paths-info" class="text-xs text-zinc-400 font-mono space-y-1 break-all">
               Cargando ubicación...
@@ -570,17 +655,21 @@
     </aside>
   </div>
 
-  <!-- FIXED BOTTOM PLAYBACK BAR -->
-  <footer class="player-footer relative z-10 theme-bar h-[88px] shrink-0 px-4 flex items-center justify-between gap-4">
-    <!-- Left: Current Track Info -->
-    <div id="player-track-area" class="player-track-area flex items-center gap-3 w-[30%] min-w-0">
-      <div id="player-cover-wrap" title="Abrir pantalla inmersiva y visualizador (F)" class="w-14 h-14 rounded-md bg-zinc-800 overflow-hidden shrink-0 flex items-center justify-center shadow cursor-pointer hover:ring-2 hover:ring-[var(--accent)] transition">
+  <!-- FIXED BOTTOM PLAYBACK BAR (PERSONA BATTLE HUD) -->
+  <footer class="player-footer persona-battle-hud relative z-10 theme-bar h-[88px] shrink-0 px-4 flex items-center justify-between gap-4">
+    <!-- Left: Current Track Portrait Cut-in -->
+    <div id="player-track-area" class="player-track-area flex items-center gap-3.5 w-[30%] min-w-0">
+      <div id="player-cover-wrap" title="Abrir pantalla inmersiva y visualizador (F)" class="persona-portrait-frame w-16 h-16 rounded-md bg-zinc-800 overflow-hidden shrink-0 flex items-center justify-center shadow cursor-pointer hover:ring-2 hover:ring-[var(--accent)] transition">
         <img id="player-cover" src="" alt="" class="hidden w-full h-full object-cover" />
         <svg id="player-cover-placeholder" class="w-6 h-6 text-zinc-500" viewBox="0 0 24 24" fill="currentColor">
           <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6Z"/>
         </svg>
       </div>
-      <div class="min-w-0 flex-1">
+      <div class="persona-nameplate min-w-0 flex-1">
+        <div class="persona-hud-status-row">
+          <span class="persona-hud-tag">NOW</span>
+          <div class="persona-hud-eq" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+        </div>
         <div id="player-title" class="text-sm font-semibold text-white truncate">Sin reproducción</div>
         <div id="player-artist" class="text-xs text-zinc-400 truncate">Busca o elige una canción</div>
       </div>
@@ -693,7 +782,7 @@
     </div>
   </footer>
 
-  <!-- MOBILE BOTTOM NAVIGATION BAR (visible on narrow screens / Android & iOS) -->
+  <!-- MOBILE BOTTOM NAVIGATION BAR (visible on narrow screens / iPhone & Android) -->
   <nav id="mobile-bottom-nav" aria-label="Navegación móvil">
     <button id="mobile-nav-home" type="button" class="mobile-nav-btn active">
       <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12.5 3.247a1 1 0 0 0-1 0L4 7.577V20h4.5v-6a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v6H20V7.577l-7.5-4.33Z"/></svg>
@@ -703,13 +792,17 @@
       <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5" stroke-linecap="round"/></svg>
       <span>Buscar</span>
     </button>
+    <button id="mobile-nav-wrapped" type="button" class="mobile-nav-btn">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01L12 2Z"/></svg>
+      <span>Wrapped</span>
+    </button>
     <button id="mobile-nav-library" type="button" class="mobile-nav-btn">
       <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M3 22a1 1 0 0 1-1-1V3a1 1 0 0 1 2 0v18a1 1 0 0 1-1 1ZM15.5 2.134A1 1 0 0 0 14 3v18a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V6.464a1 1 0 0 0-.5-.866l-6-3.464ZM9 2a1 1 0 0 0-1 1v18a1 1 0 1 0 2 0V3a1 1 0 0 0-1-1Z"/></svg>
-      <span>Biblioteca</span>
+      <span>Menú</span>
     </button>
     <button id="mobile-nav-customize" type="button" class="mobile-nav-btn">
       <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
-      <span>Ajustes</span>
+      <span>Sistema</span>
     </button>
   </nav>
 
@@ -718,7 +811,7 @@
     <div class="theme-card border border-white/15 rounded-2xl w-full max-w-xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
       <div class="px-6 pt-5 pb-4 border-b border-white/10 flex items-center justify-between">
         <div>
-          <h3 id="modal-profile-title" class="text-xl font-bold tracking-tight">Configura tu SpotiRust</h3>
+          <h3 id="modal-profile-title" class="text-xl font-bold tracking-tight">Configura tu VelvetBeat</h3>
           <p id="modal-profile-subtitle" class="text-xs text-zinc-400 mt-0.5">Personaliza tu perfil y gustos musicales para recibir recomendaciones a tu medida.</p>
         </div>
         <button id="modal-profile-close" title="Cerrar" class="p-1.5 rounded-full hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer">
@@ -732,7 +825,7 @@
         <div class="flex flex-col sm:flex-row items-center gap-4">
           <div class="w-20 h-20 rounded-full overflow-hidden accent-bg flex items-center justify-center text-2xl font-extrabold shrink-0 ring-2 ring-white/15 shadow-lg">
             <img id="profile-avatar-preview" src="" alt="" class="hidden w-full h-full object-cover" />
-            <span id="profile-avatar-initial">S</span>
+            <span id="profile-avatar-initial">V</span>
           </div>
           <div class="flex-1 w-full space-y-2.5">
             <div>
@@ -743,7 +836,7 @@
               <label for="profile-avatar-input" class="block text-xs font-semibold text-zinc-300 mb-1">Foto de perfil (enlace o archivo, opcional)</label>
               <div class="flex gap-2">
                 <input id="profile-avatar-input" type="text" placeholder="https://... o elige una foto" class="flex-1 bg-black/40 border border-white/15 rounded-lg px-3 py-1.5 text-xs text-white placeholder-zinc-500 outline-none focus:border-[var(--accent)]" />
-                <button id="profile-pick-avatar-btn" type="button" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold shrink-0 cursor-pointer">Elegir...</button>
+                <button id="profile-pick-avatar-btn" data-desktop-only="true" type="button" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold shrink-0 cursor-pointer">Elegir...</button>
                 <button id="profile-clear-avatar-btn" type="button" title="Quitar foto" class="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-xs text-zinc-400 hover:text-white shrink-0 cursor-pointer">×</button>
               </div>
             </div>
@@ -805,12 +898,12 @@
       <div class="flex flex-wrap gap-2">
         <button id="import-tab-spotify" type="button" class="tab-btn active">Spotify</button>
         <button id="import-tab-youtube" type="button" class="tab-btn">YouTube (sin límite)</button>
-        <button id="import-tab-file" type="button" class="tab-btn">Archivo CSV / M3U (sin límite)</button>
+        <button id="import-tab-file" data-desktop-only="true" type="button" class="tab-btn">Archivo CSV / M3U (sin límite)</button>
       </div>
 
       <!-- Tab: Spotify -->
       <div id="import-panel-spotify" class="space-y-2.5">
-        <input id="modal-spotify-url-input" type="text" placeholder="https://open.spotify.com/playlist/..." class="w-full bg-black/40 border border-white/15 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-[#1DB954]" />
+        <input id="modal-spotify-url-input" type="text" placeholder="https://open.spotify.com/playlist/..." class="w-full bg-black/40 border border-white/15 rounded-lg px-3.5 py-2.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-[var(--accent)]" />
         <p class="text-[11px] text-zinc-400">
           Pega el enlace público de una playlist o álbum de Spotify. Si tu lista tiene más de 100 canciones y Spotify la recorta, puedes importarla completa usando la pestaña <strong>Archivo CSV / M3U</strong>.
         </p>
@@ -885,7 +978,7 @@
     <div class="theme-card border border-white/15 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
       <div class="flex items-center justify-between">
         <div>
-          <h3 class="text-lg font-bold leading-tight">Tu cuenta de SpotiRust</h3>
+          <h3 class="text-lg font-bold leading-tight">Tu cuenta de VelvetBeat</h3>
           <p class="text-xs text-zinc-400 mt-0.5">Sincroniza tus playlists y gustos entre todos tus dispositivos.</p>
         </div>
         <button id="modal-account-close" title="Cerrar" class="p-1.5 rounded-full hover:bg-white/10 text-zinc-400 hover:text-white cursor-pointer">
@@ -960,7 +1053,8 @@
     <div class="immersive-topbar relative z-10 flex items-center justify-between px-6 py-4">
       <div class="immersive-viz-group flex items-center gap-2 min-w-0">
         <span class="immersive-viz-label text-xs font-bold uppercase tracking-widest text-white/60 mr-2">Visualizador</span>
-        <button data-viz-mode="bars" class="viz-mode-btn px-3 py-1.5 rounded-full text-xs font-semibold bg-white/15 text-white border border-white/20 transition cursor-pointer">Barras</button>
+        <button data-viz-mode="persona" class="viz-mode-btn persona-viz-active px-3 py-1.5 rounded-full text-xs font-semibold bg-white/15 text-white border border-white/20 transition cursor-pointer">★ Persona</button>
+        <button data-viz-mode="bars" class="viz-mode-btn px-3 py-1.5 rounded-full text-xs font-semibold bg-white/5 text-zinc-300 border border-white/10 hover:bg-white/15 transition cursor-pointer">Barras</button>
         <button data-viz-mode="wave" class="viz-mode-btn px-3 py-1.5 rounded-full text-xs font-semibold bg-white/5 text-zinc-300 border border-white/10 hover:bg-white/15 transition cursor-pointer">Onda</button>
         <button data-viz-mode="orbital" class="viz-mode-btn px-3 py-1.5 rounded-full text-xs font-semibold bg-white/5 text-zinc-300 border border-white/10 hover:bg-white/15 transition cursor-pointer">Orbital</button>
       </div>
@@ -1002,18 +1096,18 @@
       <div id="immersive-lyrics-content" class="w-full max-w-2xl h-full overflow-y-auto thin-scroll text-center space-y-2 py-8"></div>
     </div>
 
-    <!-- Bottom Immersive Controls -->
-    <div class="relative z-10 px-8 pb-7 pt-2 max-w-2xl w-full mx-auto space-y-4">
+      <!-- Bottom Immersive Controls -->
+    <div class="immersive-bottom-controls relative z-10 px-6 sm:px-8 pb-7 pt-2 max-w-2xl w-full mx-auto space-y-4">
       <div class="flex items-center gap-3">
         <span id="immersive-time-current" class="text-xs font-mono text-zinc-300 w-10 text-right">00:00</span>
         <input id="immersive-seek-slider" type="range" min="0" max="100" value="0" step="0.1" class="spot-slider flex-1" />
         <span id="immersive-time-total" class="text-xs font-mono text-zinc-300 w-10">00:00</span>
       </div>
 
-      <div class="flex items-center justify-center gap-6">
-        <button id="immersive-like-btn" title="Guardar en Tus Me Gusta" class="p-2.5 rounded-full text-zinc-300 hover:text-white hover:bg-white/10 transition cursor-pointer">
-          <svg id="immersive-like-icon" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" stroke-linejoin="round"/>
+      <div class="flex items-center justify-center gap-4 sm:gap-6">
+        <button id="immersive-shuffle-btn" title="Orden aleatorio" class="p-2.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer">
+          <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </button>
 
@@ -1036,6 +1130,46 @@
           <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
             <path d="m6 18 8.5-6L6 6v12zM16 6v12h2V6h-2z"/>
           </svg>
+        </button>
+
+        <button id="immersive-repeat-btn" title="Repetir" class="relative p-2.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition cursor-pointer">
+          <svg class="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="m17 2 4 4-4 4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M3 11v-1a4 4 0 0 1 4-4h14" stroke-linecap="round"/>
+            <path d="m7 22-4-4 4-4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M21 13v1a4 4 0 0 1-4 4H3" stroke-linecap="round"/>
+          </svg>
+          <span id="immersive-repeat-one-badge" class="hidden absolute top-0.5 right-0.5 text-[9px] font-bold px-1 rounded-full accent-bg">1</span>
+        </button>
+      </div>
+
+      <!-- Secondary Quick Actions (Like, Add to Playlist, Auto-Radio, Queue — super handy on iPhone!) -->
+      <div class="flex items-center justify-center gap-3 pt-0.5">
+        <button id="immersive-like-btn" title="Guardar en Tus Me Gusta" class="p-2 rounded-full bg-white/10 hover:bg-white/20 text-zinc-300 hover:text-white transition cursor-pointer">
+          <svg id="immersive-like-icon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" stroke-linejoin="round"/>
+          </svg>
+        </button>
+
+        <button id="immersive-add-playlist-btn" title="Añadir a una playlist" class="p-2 rounded-full bg-white/10 hover:bg-white/20 text-zinc-300 hover:text-white transition cursor-pointer">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M12 5v14M5 12h14" stroke-linecap="round"/>
+          </svg>
+        </button>
+
+        <button id="immersive-radio-btn" title="Radio automática" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/10 text-xs font-semibold text-zinc-300 transition cursor-pointer">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="2" fill="currentColor"/>
+            <path d="M16.24 7.76a6 6 0 0 1 0 8.49M7.76 16.24a6 6 0 0 1 0-8.49" stroke-linecap="round"/>
+          </svg>
+          <span>Radio</span>
+        </button>
+
+        <button id="immersive-queue-btn" title="Ver cola de reproducción" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-zinc-300 hover:text-white transition cursor-pointer">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 6h18M3 12h12M3 18h8" stroke-linecap="round"/>
+          </svg>
+          <span>Cola</span>
         </button>
       </div>
     </div>
@@ -1072,6 +1206,30 @@
       <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5" stroke-linecap="round"/></svg>
       <span>Ver más de este artista</span>
     </button>
+  </div>
+
+  <!-- VELVET WRAPPED FULLSCREEN PERSONA STORY OVERLAY -->
+  <div id="wrapped-overlay" class="hidden fixed inset-0 z-[90] flex flex-col overflow-hidden select-none">
+    <div class="wrapped-bg-rays" aria-hidden="true"></div>
+    <div class="p5-wrapped-stars" aria-hidden="true"></div>
+    <img src="./assets/poses/p5_pose_3.png" alt="" class="wrapped-protag-bg" aria-hidden="true" />
+
+    <!-- Top Progress Bars + Close -->
+    <div class="wrapped-topbar relative z-10 w-full max-w-3xl mx-auto px-5 pt-5 pb-2 flex items-center gap-3">
+      <div id="wrapped-progress-bars" class="flex-1 flex items-center gap-2"></div>
+      <button id="wrapped-close-btn" type="button" title="Cerrar Velvet Wrapped (Esc)" class="wrapped-close-btn">
+        ✕
+      </button>
+    </div>
+
+    <!-- Active Story Slide Body -->
+    <div id="wrapped-slide-body" class="relative z-10 flex-1 overflow-y-auto px-5 py-4 flex items-center justify-center"></div>
+
+    <!-- Bottom Story Controls -->
+    <div class="wrapped-bottombar relative z-10 w-full max-w-3xl mx-auto px-5 pb-6 pt-2 flex items-center justify-between gap-3">
+      <button id="wrapped-prev-btn" type="button" class="wrapped-nav-btn">← Anterior</button>
+      <button id="wrapped-next-btn" type="button" class="wrapped-nav-btn wrapped-nav-primary">Siguiente →</button>
+    </div>
   </div>
 
   <!-- TOAST NOTIFICATIONS -->

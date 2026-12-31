@@ -137,7 +137,7 @@ pub async fn download_ytdlp_binary(use_nightly: bool) -> Result<PathBuf, String>
     };
 
     let client = reqwest::Client::builder()
-        .user_agent("SpotiRust/1.0.2")
+        .user_agent("VelvetBeat/1.0.2")
         .timeout(Duration::from_secs(90))
         .build()
         .map_err(|e| format!("No se pudo iniciar la descarga del motor de música: {e}"))?;

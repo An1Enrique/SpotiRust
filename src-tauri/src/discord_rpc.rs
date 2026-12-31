@@ -150,7 +150,7 @@ fn truncate_discord_field(s: &str, max_chars: usize) -> String {
 fn build_activity_json(p: &PresencePayload) -> serde_json::Value {
     let details = truncate_discord_field(&p.title, 120);
     let state_base = if p.artist.trim().is_empty() {
-        "SpotiRust"
+        "VelvetBeat"
     } else {
         p.artist.trim()
     };
@@ -166,7 +166,7 @@ fn build_activity_json(p: &PresencePayload) -> serde_json::Value {
         "state": state_str,
         "assets": {
             "large_image": if p.thumbnail.starts_with("http") { p.thumbnail.as_str() } else { "" },
-            "large_text": "SpotiRust"
+            "large_text": "VelvetBeat"
         }
     });
 
@@ -241,7 +241,7 @@ impl DiscordRpcManager {
                     "pid": std::process::id(),
                     "activity": build_activity_json(&payload)
                 },
-                "nonce": format!("spotirust-{}", conn.nonce_counter)
+                "nonce": format!("velvetbeat-{}", conn.nonce_counter)
             });
             write_frame(&mut conn.file, OP_FRAME, &frame)?;
             let _ = read_frame(&mut conn.file)?;
@@ -291,7 +291,7 @@ impl DiscordRpcManager {
                         "pid": std::process::id(),
                         "activity": serde_json::Value::Null
                     },
-                    "nonce": format!("spotirust-clear-{}", conn.nonce_counter)
+                    "nonce": format!("velvetbeat-clear-{}", conn.nonce_counter)
                 });
                 let _ = write_frame(&mut conn.file, OP_FRAME, &frame);
                 let _ = read_frame(&mut conn.file);

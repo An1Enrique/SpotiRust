@@ -1,8 +1,8 @@
 {
-  "name": "spotirust",
+  "name": "velvetbeat",
   "version": "1.0.2",
   "private": true,
-  "description": "SpotiRust - Portable Windows Spotify-clone streaming desktop app built with Rust + Tauri v2",
+  "description": "VelvetBeat - Reproductor de música portable con estética Persona construido con Rust + Tauri v2",
   "scripts": {
     "build:css": "npx @tailwindcss/cli -i ./src/input.css -o ./src/styles.css --minify",
     "watch:css": "npx @tailwindcss/cli -i ./src/input.css -o ./src/styles.css --watch",

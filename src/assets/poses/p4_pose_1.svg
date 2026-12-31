@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480">
+  <defs>
+    <pattern id="p4dots" width="12" height="12" patternUnits="userSpaceOnUse">
+      <circle cx="6" cy="6" r="3.4" fill="#ffffff"/>
+    </pattern>
+  </defs>
+  <!-- Persona 4 Inspired Protagonist: High-Collar Gakuran + Iconic Glasses + Layered Hair (Pure 2-Tone B&W Ink) -->
+  <g stroke="#000000" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Jacket Shoulders & Popped Collar -->
+    <path d="M46 480 L76 312 L134 274 L228 274 L288 314 L318 480 Z" fill="#000000" stroke-width="6"/>
+    <!-- White inner collar trim & dramatic lapels -->
+    <path d="M126 268 L148 340 L182 372 L214 340 L236 268 L254 218 L216 250 L182 268 L146 250 L108 218 Z" fill="#000000" stroke="#ffffff" stroke-width="5"/>
+    <path d="M150 282 L182 356 L212 282 L182 296 Z" fill="#ffffff" stroke="#000000" stroke-width="4"/>
+    <!-- Iconic Yasogami High-Collar Gold/White Stripes & Buttons -->
+    <path d="M168 358 L164 478 M196 358 L200 478" stroke="#ffffff" stroke-width="4"/>
+    <circle cx="182" cy="396" r="6" fill="#ffffff"/>
+    <circle cx="182" cy="436" r="6" fill="#ffffff"/>
+    <!-- Neck -->
+    <path d="M154 236 L154 282 L182 300 L210 282 L210 236 Z" fill="#ffffff" stroke-width="5"/>
+    <path d="M156 244 L198 258 L162 284 Z" fill="#000000"/>
+    <!-- Head / Face -->
+    <path d="M114 132 C110 186 126 232 182 252 C236 232 252 186 248 132 C244 82 216 58 182 58 C146 58 118 82 114 132 Z" fill="#ffffff" stroke-width="6"/>
+    <!-- Sleek Layered Persona 4 Hair (Stark White + Bold Black Ink + Halftone Crown) -->
+    <path d="M96 156 C92 92 126 40 182 38 C240 36 274 90 268 158 C258 138 248 132 242 152 C232 126 218 118 206 142 C194 114 176 112 162 142 C148 118 132 124 122 154 C114 138 104 142 96 156 Z" fill="#000000" stroke-width="6"/>
+    <path d="M116 118 C126 68 158 46 196 46 C230 46 254 74 258 116 C238 100 212 96 184 104 C156 96 132 102 116 118 Z" fill="url(#p4dots)" stroke="none"/>
+    <!-- Iconic Thick-Rimmed Persona 4 Glasses -->
+    <g stroke="#000000" stroke-width="6">
+      <path d="M116 158 L168 160 L166 190 C152 196 130 196 120 186 Z" fill="#ffffff"/>
+      <path d="M196 160 L248 158 L244 186 C234 196 212 196 198 190 Z" fill="#ffffff"/>
+      <path d="M168 168 L196 168" stroke-width="6"/>
+      <!-- Sharp Determined Eyes behind glasses -->
+      <ellipse cx="146" cy="175" rx="9" ry="6" fill="#000000"/>
+      <circle cx="144" cy="173" r="2.5" fill="#ffffff" stroke="none"/>
+      <ellipse cx="218" cy="175" rx="9" ry="6" fill="#000000"/>
+      <circle cx="216" cy="173" r="2.5" fill="#ffffff" stroke="none"/>
+      <!-- Diagonal white lens shine -->
+      <path d="M126 164 L138 186 M206 164 L218 186" stroke="#000000" stroke-width="2.5"/>
+    </g>
+    <!-- Nose & Confident Smirk -->
+    <path d="M180 186 L176 206 L184 208" fill="none" stroke-width="4"/>
+    <path d="M162 224 Q182 232 204 220" fill="none" stroke-width="4.5"/>
+    <!-- Hand adjusting glasses -->
+    <path d="M84 242 L114 172 L130 176 L112 224 L136 210 L144 224 L112 264 L78 272 Z" fill="#ffffff" stroke-width="5"/>
+  </g>
+</svg>
